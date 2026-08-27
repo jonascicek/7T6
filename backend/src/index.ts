@@ -117,6 +117,14 @@ const uploadLimiter = rateLimit({
   message: 'Too many upload requests, please try again later',
 })
 
+const chunkUploadLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: 'Too many upload chunks, please try again later',
+})
+
 app.use(express.json({ limit: '200mb' }))
 app.use(express.urlencoded({ limit: '200mb', extended: true }))
 app.use(cookieParser())
@@ -475,6 +483,132 @@ app.post('/api/admin/logout', validateOriginHeader, requireAdminAuth, (req, res)
 
 app.get('/api/admin/me', requireAdminAuth, (req, res) => {
   return res.json({ ok: true, email: res.locals.adminEmail })
+})
+
+const chunkUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+})
+const chunkDirectory = path.join(__dirname, '..', 'uploads', '.chunks')
+fs.mkdirSync(chunkDirectory, { recursive: true })
+
+const getChunkFilename = (uploadId: string, originalFilename: string) => {
+  const safeOriginal = path.basename(originalFilename)
+  const ext = path.extname(safeOriginal).toLowerCase()
+  const base = path.basename(safeOriginal, ext).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80)
+  return `${uploadId}-${base}${ext}`
+}
+
+// Upload one small part so an upstream request-size limit cannot reject the collection.
+app.post('/api/uploads/chunk', validateOriginHeader, chunkUploadLimiter, requireAdminAuth, chunkUpload.single('chunk'), async (req, res) => {
+  try {
+    const uploadId = typeof req.body.uploadId === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(req.body.uploadId)
+      ? req.body.uploadId
+      : null
+    const originalFilename = typeof req.body.filename === 'string' ? path.basename(req.body.filename) : ''
+    const chunkIndex = Number(req.body.chunkIndex)
+    const totalChunks = Number(req.body.totalChunks)
+    const file = req.file
+
+    if (!uploadId || !originalFilename || !file || !Number.isInteger(chunkIndex) || chunkIndex < 0 ||
+      !Number.isInteger(totalChunks) || totalChunks < 1 || totalChunks > 1000 || chunkIndex >= totalChunks) {
+      return res.status(400).json({ ok: false, error: 'ungueltiger Upload-Chunk' })
+    }
+
+    const ext = path.extname(originalFilename).toLowerCase()
+    const allowedExtensions = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif'])
+    if (!allowedExtensions.has(ext)) {
+      return res.status(400).json({ ok: false, error: 'Nur JPG, PNG, WebP oder AVIF Bilder erlaubt' })
+    }
+
+    const chunkPath = path.join(chunkDirectory, `${uploadId}.part`)
+    if (chunkIndex === 0) {
+      fs.writeFileSync(chunkPath, file.buffer)
+    } else {
+      if (!fs.existsSync(chunkPath)) {
+        return res.status(400).json({ ok: false, error: 'Erster Upload-Chunk fehlt' })
+      }
+      fs.appendFileSync(chunkPath, file.buffer)
+    }
+
+    if (chunkIndex < totalChunks - 1) {
+      return res.json({ ok: true, complete: false })
+    }
+
+    const validation = await validateUploadedFile(chunkPath, originalFilename)
+    if (!validation.valid) {
+      fs.rmSync(chunkPath, { force: true })
+      return res.status(400).json({ ok: false, error: validation.error || 'Ungueltige Datei' })
+    }
+
+    const filename = getChunkFilename(uploadId, originalFilename)
+    fs.renameSync(chunkPath, path.join(__dirname, '..', 'uploads', filename))
+    return res.json({ ok: true, complete: true, filename, originalname: originalFilename })
+  } catch (err) {
+    logger.error('Chunk upload failed', err instanceof Error ? err : { message: String(err) })
+    return res.status(500).json({ ok: false, error: 'chunk upload failed' })
+  }
+})
+
+// Finalize a collection after all images have arrived in separate chunks.
+app.post('/api/posts/chunked', validateOriginHeader, uploadLimiter, requireAdminAuth, async (req, res) => {
+  const uploadedFiles = Array.isArray(req.body.uploadedFiles) ? req.body.uploadedFiles : []
+
+  try {
+    const validated = validatePostPayload(req.body.title, req.body.description)
+    const articleDrafts = parseArticleDrafts(req.body.articles)
+    if ('error' in validated || !articleDrafts || uploadedFiles.length === 0 || uploadedFiles.length > 40) {
+      return res.status(400).json({ ok: false, error: 'Ungueltige Kollektion oder Bilder' })
+    }
+
+    const filesByArticle = new Map<number, { filename: string; originalname: string }[]>()
+    for (const uploaded of uploadedFiles) {
+      const articleIndex = Number(uploaded?.articleIndex)
+      const filename = typeof uploaded?.filename === 'string' ? path.basename(uploaded.filename) : ''
+      const originalname = typeof uploaded?.originalname === 'string' ? path.basename(uploaded.originalname) : filename
+      const filepath = path.join(__dirname, '..', 'uploads', filename)
+      if (!Number.isInteger(articleIndex) || articleIndex < 0 || articleIndex >= articleDrafts.length ||
+        !filename || filename !== uploaded?.filename || !fs.existsSync(filepath)) {
+        return res.status(400).json({ ok: false, error: 'Ungueltige Upload-Datei' })
+      }
+      const validation = await validateUploadedFile(filepath, originalname)
+      if (!validation.valid) {
+        return res.status(400).json({ ok: false, error: validation.error || 'Ungueltige Datei' })
+      }
+      const existing = filesByArticle.get(articleIndex) || []
+      existing.push({ filename, originalname })
+      filesByArticle.set(articleIndex, existing)
+    }
+
+    for (let index = 0; index < articleDrafts.length; index += 1) {
+      if ((filesByArticle.get(index) || []).length === 0) {
+        return res.status(400).json({ ok: false, error: `artikel ${index + 1} benoetigt mindestens ein Bild` })
+      }
+    }
+
+    const firstArticleFiles = filesByArticle.get(0) || []
+    const post = await prisma.post.create({
+      data: {
+        title: validated.title,
+        description: validated.description,
+        images: { create: firstArticleFiles.map((file) => ({ url: `/uploads/${file.filename}` })) },
+        items: {
+          create: articleDrafts.map((draft, index) => ({
+            title: draft.title,
+            description: draft.description,
+            ebayUrl: draft.ebayUrl,
+            images: { create: (filesByArticle.get(index) || []).map((file) => ({ url: `/uploads/${file.filename}` })) },
+          })),
+        },
+      },
+      include: postInclude,
+    })
+
+    return res.json({ ok: true, post })
+  } catch (err) {
+    logger.error('Chunked post creation failed', err instanceof Error ? err : { message: String(err) })
+    return res.status(500).json({ ok: false, error: 'post creation failed' })
+  }
 })
 
 // POST /api/posts — erstelle neue Kollektion mit einem oder mehreren Artikeln

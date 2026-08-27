@@ -15,6 +15,35 @@ type StatusState = {
 }
 
 const getFileKey = (file: File) => `${file.name}-${file.size}-${file.lastModified}`
+const uploadChunkSize = 5 * 1024 * 1024
+
+const uploadFileInChunks = async (file: File) => {
+  const uploadId = `${Date.now()}-${Math.random().toString(36).slice(2)}`
+  const totalChunks = Math.max(1, Math.ceil(file.size / uploadChunkSize))
+  let uploadedFilename = ''
+
+  for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex += 1) {
+    const start = chunkIndex * uploadChunkSize
+    const chunk = file.slice(start, Math.min(start + uploadChunkSize, file.size))
+    const form = new FormData()
+    form.append('uploadId', uploadId)
+    form.append('filename', file.name)
+    form.append('chunkIndex', String(chunkIndex))
+    form.append('totalChunks', String(totalChunks))
+    form.append('chunk', chunk, file.name)
+    const response = await api.post('/api/uploads/chunk', form)
+
+    if (chunkIndex === totalChunks - 1) {
+      uploadedFilename = response.data?.filename || ''
+    }
+  }
+
+  if (!uploadedFilename) {
+    throw new Error(`Upload von ${file.name} konnte nicht abgeschlossen werden.`)
+  }
+
+  return { filename: uploadedFilename, originalname: file.name }
+}
 
 export default function AdminForm() {
   const [title, setTitle] = useState('')
@@ -141,27 +170,32 @@ export default function AdminForm() {
       return
     }
 
-    const fd = new FormData()
-    fd.append('title', title.trim())
-    fd.append('description', description.trim())
-    fd.append(
-      'articles',
-      JSON.stringify(
-        articles.map((article) => ({
-          title: article.title.trim(),
-          description: article.description.trim(),
-          ebayUrl: article.ebayUrl.trim(),
-        }))
-      )
-    )
-    articles.forEach((article, index) => {
-      article.files.forEach((file) => fd.append(`articleImages-${index}`, file))
-    })
-
     try {
       setIsSubmitting(true)
-      setStatus({ type: 'info', message: 'Wird veröffentlicht...' })
-      await api.post('/api/posts', fd)
+      setStatus({ type: 'info', message: 'Bilder werden hochgeladen...' })
+
+      const uploadedFiles: { articleIndex: number; filename: string; originalname: string }[] = []
+      for (let articleIndex = 0; articleIndex < articles.length; articleIndex += 1) {
+        for (const file of articles[articleIndex].files) {
+          setStatus({ type: 'info', message: `Bild ${file.name} wird hochgeladen...` })
+          const uploaded = await uploadFileInChunks(file)
+          uploadedFiles.push({ articleIndex, ...uploaded })
+        }
+      }
+
+      setStatus({ type: 'info', message: 'Kollektion wird veröffentlicht...' })
+      await api.post('/api/posts/chunked', {
+        title: title.trim(),
+        description: description.trim(),
+        articles: JSON.stringify(
+          articles.map((article) => ({
+            title: article.title.trim(),
+            description: article.description.trim(),
+            ebayUrl: article.ebayUrl.trim(),
+          }))
+        ),
+        uploadedFiles,
+      })
       setStatus({ type: 'success', message: 'Kollektion erfolgreich veröffentlicht.' })
       setTitle('')
       setDescription('')
