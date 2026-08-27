@@ -15,7 +15,7 @@ type StatusState = {
 }
 
 const getFileKey = (file: File) => `${file.name}-${file.size}-${file.lastModified}`
-const uploadChunkSize = 5 * 1024 * 1024
+const uploadChunkSize = 4 * 1024 * 1024
 
 const uploadFileInChunks = async (file: File) => {
   const uploadId = `${Date.now()}-${Math.random().toString(36).slice(2)}`

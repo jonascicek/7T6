@@ -487,7 +487,7 @@ app.get('/api/admin/me', requireAdminAuth, (req, res) => {
 
 const chunkUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  limits: { fileSize: 4 * 1024 * 1024, files: 1 },
 })
 const chunkDirectory = path.join(__dirname, '..', 'uploads', '.chunks')
 fs.mkdirSync(chunkDirectory, { recursive: true })
@@ -1041,6 +1041,9 @@ app.use((err: unknown, _req: express.Request, res: express.Response, next: expre
 
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
+      if (_req.path.endsWith('/uploads/chunk')) {
+        return res.status(400).json({ ok: false, error: 'Upload-Chunk zu gross (max. 4MB)' })
+      }
       return res.status(400).json({ ok: false, error: 'Datei zu gross (max 20MB pro Bild)' })
     }
 
