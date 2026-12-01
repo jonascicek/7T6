@@ -15,7 +15,7 @@ import './styles/tailwind.css'
 function AppRouter() {
   const { pathname } = useLocation()
 
-  if (pathname === '/') {
+  if (pathname === '/' || pathname === '/blog') {
     return <HomePage />
   }
 

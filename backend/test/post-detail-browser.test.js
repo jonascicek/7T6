@@ -1,0 +1,155 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const path = require('node:path')
+const { spawn } = require('node:child_process')
+const { once } = require('node:events')
+const { chromium } = require('playwright')
+
+test('product details show a single title and description with its gallery and eBay offer', async (t) => {
+  const frontendUrl = 'http://127.0.0.1:4174'
+  const description = 'Ein ausführlicher Text über diesen Hoodie und seine Eigenschaften. '.repeat(20)
+  const frontend = spawn('npm', [
+    '--prefix', path.resolve(__dirname, '..', '..', 'frontend'),
+    'run', 'dev', '--', '--host', '127.0.0.1', '--port', '4174',
+  ], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, BROWSER: 'none', VITE_ADMIN_ROUTE_SEGMENT: 'test-admin' } })
+  let output = ''
+  frontend.stdout.on('data', (chunk) => { output += chunk.toString() })
+  frontend.stderr.on('data', (chunk) => { output += chunk.toString() })
+
+  t.after(async () => {
+    if (frontend.exitCode === null) {
+      frontend.kill('SIGTERM')
+      await once(frontend, 'exit')
+    }
+  })
+
+  let ready = false
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (frontend.exitCode !== null) break
+    try {
+      ready = (await fetch(frontendUrl)).ok
+      if (ready) break
+    } catch {
+      // Wait for Vite to start.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+  assert.ok(ready, output || 'Frontend did not start')
+
+  const browser = await chromium.launch({ headless: true })
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 } })
+
+  await page.route('**/api/posts/*', async (route) => {
+    const id = route.request().url().split('/').pop()
+    const post = id === '2'
+      ? { id: 2, title: 'Alter Beitrag', description: 'Beschreibung', images: [], ebayUrl: null }
+      : {
+          id: 1, title: 'Hoodie', description,
+          ebayUrl: 'https://www.ebay.de/itm/123', images: [
+            { id: 1, url: '/front.png' }, { id: 2, url: '/back.png' },
+          ],
+        }
+    await route.fulfill({ json: { ok: true, post } })
+  })
+
+  await page.goto(`${frontendUrl}/post/1`)
+  await page.getByRole('heading', { name: 'Hoodie', level: 1 }).waitFor()
+  const firstItem = page.locator('article')
+  assert.equal(await firstItem.getByRole('heading').count(), 1)
+  assert.equal(await firstItem.getByRole('link', { name: /Go to eBay/ }).getAttribute('href'), 'https://www.ebay.de/itm/123')
+
+  const preview = firstItem.locator('p.line-clamp-3')
+  for (const width of [375, 1200]) {
+    await page.setViewportSize({ width, height: 812 })
+    const dimensions = await preview.evaluate((element) => {
+      const style = getComputedStyle(element)
+      return {
+        height: element.clientHeight,
+        fullHeight: element.scrollHeight,
+        lineHeight: parseFloat(style.lineHeight),
+        clamp: style.webkitLineClamp,
+      }
+    })
+    assert.equal(dimensions.clamp, '3')
+    assert.ok(Math.abs(dimensions.height - 3 * dimensions.lineHeight) <= 1)
+    assert.ok(dimensions.fullHeight > dimensions.height)
+  }
+
+  const sizeGroup = firstItem.getByRole('group', { name: 'Größe für Hoodie' })
+  await sizeGroup.getByRole('button', { name: 'M', exact: true }).click()
+  assert.equal(await sizeGroup.getByRole('button', { name: 'M', exact: true }).getAttribute('aria-pressed'), 'true')
+  await sizeGroup.getByRole('button', { name: 'XL', exact: true }).click()
+  assert.equal(await sizeGroup.getByRole('button', { name: 'M', exact: true }).getAttribute('aria-pressed'), 'false')
+  assert.equal(await sizeGroup.getByRole('button', { name: 'XL', exact: true }).getAttribute('aria-pressed'), 'true')
+  assert.equal(await firstItem.getByText(/Die Auswahl wird nicht übertragen/).count(), 1)
+
+  const details = firstItem.locator('details')
+  assert.equal(await details.locator('div').first().isVisible(), false)
+  await details.locator('summary').click()
+  assert.equal(await details.locator('div').first().isVisible(), true)
+  assert.equal(await details.locator('p').first().textContent(), description)
+  assert.match(await details.locator('summary').innerText(), /Versand in 1 bis 2 Tagen/)
+  await details.locator('summary').click()
+  assert.equal(await details.locator('div').first().isVisible(), false)
+
+  const thumbnail = firstItem.getByRole('button', { name: 'Hoodie: Bild 2 anzeigen' })
+  await thumbnail.click()
+  assert.equal(await thumbnail.getAttribute('aria-pressed'), 'true')
+  assert.equal(await firstItem.getByRole('img', { name: 'Hoodie – Bild 2' }).getAttribute('src'), '/back.png')
+
+  await page.goto(`${frontendUrl}/post/2`)
+  await page.getByRole('heading', { name: 'Alter Beitrag', level: 1 }).waitFor()
+  assert.equal(await page.locator('p.line-clamp-3').textContent(), 'Beschreibung')
+  assert.equal(await page.getByRole('link', { name: /Go to eBay/ }).count(), 0)
+  assert.equal(await page.getByText('Für diesen Artikel ist kein eBay-Angebot hinterlegt.').count(), 1)
+  assert.equal(await page.getByText('Kein Bild verfügbar.').count(), 1)
+
+  const existingPost = { id: 1, title: 'Hoodie', description: 'Beschreibung', ebayUrl: null, images: [], createdAt: '2026-01-01T00:00:00Z' }
+  await page.route('**/api/admin/me', (route) => route.fulfill({ json: { ok: true } }))
+  await page.route('**/api/posts', (route) => route.fulfill({ json: { ok: true, posts: [existingPost] } }))
+  await page.route('**/api/uploads/chunk', (route) => route.fulfill({ json: { ok: true, filename: 'test.png' } }))
+  let created
+  await page.route('**/api/posts/chunked', (route) => {
+    created = route.request().postDataJSON()
+    return route.fulfill({ json: { ok: true, post: existingPost } })
+  })
+  let updated
+  await page.route('**/api/posts/1', (route) => {
+    updated = route.request().postDataJSON()
+    return route.fulfill({ json: { ok: true, post: { ...existingPost, ...updated } } })
+  })
+
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto(`${frontendUrl}/test-admin/panel`)
+  await page.getByLabel('Artikeltitel').first().waitFor()
+  assert.equal(await page.getByText('Kollektionstitel').count(), 0)
+  assert.deepEqual(await page.locator('form').first().locator('input, textarea').evaluateAll((fields) => fields.map((field) => field.id)), [
+    'product-title', 'product-description', 'product-images', 'product-ebay',
+  ])
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true)
+  await page.getByLabel('Artikeltitel').first().fill('Neuer Hoodie')
+  await page.getByLabel('Artikelbeschreibung').first().fill('Ein neuer Artikel')
+  await page.getByLabel('eBay-Link (optional)').first().fill('https://www.ebay.de/itm/123')
+  await page.getByLabel('Bilder', { exact: true }).setInputFiles({
+    name: 'test.png', mimeType: 'image/png', buffer: Buffer.from('image'),
+  })
+  await page.getByRole('button', { name: 'ARTIKEL VERÖFFENTLICHEN' }).click()
+  await page.getByText('Artikel erfolgreich veröffentlicht.').waitFor({ timeout: 5000 }).catch(async (error) => {
+    throw new Error(`${error.message}\n${await page.locator('body').innerText()}`)
+  })
+  assert.equal(created.title, 'Neuer Hoodie')
+  assert.equal(created.description, 'Ein neuer Artikel')
+  assert.equal(created.ebayUrl, 'https://www.ebay.de/itm/123')
+  assert.equal(created.uploadedFiles.length, 1)
+  assert.equal('articles' in created, false)
+
+  await page.getByRole('button', { name: 'Bearbeiten' }).click()
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true)
+  await page.getByLabel('Artikelbeschreibung').last().fill('Aktualisierte Beschreibung')
+  await page.getByRole('button', { name: 'Speichern' }).click()
+  await page.getByText('Artikel aktualisiert.').waitFor()
+  assert.equal(updated.title, 'Hoodie')
+  assert.equal(updated.description, 'Aktualisierte Beschreibung')
+  assert.equal('items' in updated, false)
+})

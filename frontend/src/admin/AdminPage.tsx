@@ -25,36 +25,27 @@ export default function AdminPage() {
   }
 
   return (
-    <PageLayout containerClassName="bg-neutral-950 text-neutral-100" mainClassName="pb-20">
-      <div className="max-w-4xl mx-auto px-6">
-        <div className="mb-10">
-          <p className="text-sm tracking-[0.18em] text-neutral-500 mb-4 uppercase">Admin Panel</p>
-          <h1 className="font-display text-5xl md:text-6xl tracking-wide text-white mb-4">Neuer Post</h1>
-          <p className="text-neutral-300">Erstelle einen neuen Blog-Beitrag für die Kollektion.</p>
-          <div className="mt-6 flex flex-wrap items-center gap-3">
+    <PageLayout containerClassName="bg-white text-neutral-900" mainClassName="pb-20">
+      <div className="max-w-3xl mx-auto px-5 md:px-8 pt-10 md:pt-14">
+        <div className="mb-8 flex flex-wrap items-start justify-between gap-5">
+          <div>
+            <p className="text-xs tracking-[0.16em] text-neutral-500 mb-3 uppercase">Admin</p>
+            <h1 className="text-3xl md:text-4xl font-semibold tracking-tight">Neuer Artikel</h1>
+            <p className="mt-3 text-sm text-neutral-600">Erstelle einen Beitrag für deinen Artikel.</p>
+          </div>
             <button
               type="button"
               onClick={logout}
               disabled={isLoggingOut}
-              className="px-6 py-3 border border-neutral-700 text-neutral-300 text-xs tracking-[0.18em] hover:border-white hover:text-white transition disabled:opacity-50"
+              className="rounded-xl border border-neutral-200 px-5 py-3 text-xs tracking-wide hover:border-black transition-colors disabled:opacity-50"
             >
-              {isLoggingOut ? 'LOGOUT...' : 'LOGOUT'}
+              {isLoggingOut ? 'Abmelden...' : 'Abmelden'}
             </button>
-          </div>
         </div>
 
-        <div className="mb-8 rounded border border-neutral-800 bg-neutral-900/70 p-5">
-          <p className="text-xs uppercase tracking-[0.18em] text-neutral-500">Kurz erklärt</p>
-          <ul className="mt-3 space-y-2 text-sm text-neutral-300">
-            <li>• Titel, Beschreibung und mindestens ein Bild pro Artikel sind Pflicht.</li>
-            <li>• Nach dem Veröffentlichen erscheint der Post direkt auf der Startseite.</li>
-            <li>• Bestehende Posts lassen sich später direkt bearbeiten oder löschen.</li>
-          </ul>
-        </div>
+        {status && <div role="alert" className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{status}</div>}
 
-        {status && <div className="mb-10 text-sm p-4 border bg-red-950/30 border-red-800 text-red-400">{status}</div>}
-
-        <div className="bg-black border border-neutral-800 p-8 md:p-12 mb-16">
+        <div className="rounded-2xl border border-neutral-200 p-6 md:p-8">
           <AdminForm />
         </div>
 

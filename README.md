@@ -1,6 +1,6 @@
 # 7T6 Fashion Blog
 
-Ein moderner Blog für Fashion-Collections mit Multi-Artikel-Support, Image Gallery, Admin-Panel und eBay-Integration. Gebaut mit React 18 + TypeScript Frontend, Express + Prisma Backend, SQLite Datenbank.
+Ein Fashion-Blog mit einem Artikel pro Beitrag, Bildergalerie, Admin-Panel und eBay-Integration. Gebaut mit React und TypeScript, Express, Prisma und SQLite.
 
 ## 📋 Inhaltsverzeichnis
 
@@ -20,20 +20,21 @@ Ein moderner Blog für Fashion-Collections mit Multi-Artikel-Support, Image Gall
 
 ### Core Features
 
-1. **Multi-Artikel Collections**
-   - Eine Post/Collection kann mehrere Artikel (Items) enthalten
-   - Jeder Artikel hat eigene Bilder, Titel, Beschreibung
-   - Flexible Struktur für Fashion-Releases, Editionen, Varianten
+1. **Artikelbeiträge**
+   - Ein Beitrag enthält einen Artikeltitel, eine Beschreibung, Bilder und optional einen eBay-Link.
+   - Bestehende Beiträge mit mehreren Artikeln werden durch die Migration in einzelne Beiträge aufgeteilt.
 
-2. **Image Gallery & Lazy Loading**
-   - Hero-Bild auf Detailseite mit Image Gallery
-   - Thumbnail-Navigation und Zoom-Effekt
+2. **Image Gallery**
+   - Großes Produktbild und auswählbare Vorschaubilder für jeden Artikel
    - Responsive Image Sizing (mobile/tablet/desktop)
 
 3. **eBay Integration**
    - Optionales eBay-Link-Feld pro Artikel
    - Validierende URL-Eingabe im Admin-Panel
-   - Klickbarer "Auf eBay ansehen" Button auf Detailseite
+   - „Go to eBay“ öffnet das hinterlegte Angebot des Artikels in einem neuen Tab
+   - Ohne hinterlegte URL wird statt des Buttons ein Hinweis angezeigt
+   - Größen auf der Detailseite dienen nur zur Orientierung und werden nicht an eBay übertragen
+   - Die Artikelbeschreibung erscheint als Vorschau und vollständig unter „Details“
 
 4. **Konsistentes Layout**
    - Unified Header mit 7T6 Logo (zentriert, responsive)
@@ -42,9 +43,9 @@ Ein moderner Blog für Fashion-Collections mit Multi-Artikel-Support, Image Gall
 
 5. **Admin-Panel mit JWT Auth**
    - Secure Login mit bcryptjs + JWT (httpOnly cookies)
-   - Post/Collection CRUD
+   - Artikelbeiträge erstellen, bearbeiten und löschen
    - Batch-Image-Upload (bis 40 Dateien pro Post)
-   - Dynamische Artikel-Formular mit ebayUrl-Input
+   - Ein Formular für Titel, Beschreibung, Bilder und eBay-Link
 
 ---
 
@@ -85,8 +86,8 @@ Ein moderner Blog für Fashion-Collections mit Multi-Artikel-Support, Image Gall
 │   │   │   ├── Footer.tsx          # Optional Footer
 │   │   │   └── ...
 │   │   ├── pages/
-│   │   │   ├── HomePage.tsx        # Landing: Featured Post Hero + Latest Drops Grid
-│   │   │   ├── PostDetailPage.tsx  # Collection Detail: Multi-Artikel, Image Gallery, eBay Button
+│   │   │   ├── HomePage.tsx        # Artikelliste
+│   │   │   ├── PostDetailPage.tsx  # Artikelansicht mit Galerie und eBay-Link
 │   │   │   ├── AdminPage.tsx       # Admin Dashboard: CRUD
 │   │   │   └── AdminLoginPage.tsx  # JWT Login
 │   │   ├── admin/
@@ -103,7 +104,7 @@ Ein moderner Blog für Fashion-Collections mit Multi-Artikel-Support, Image Gall
 │   │   ├── upload.ts               # Multer Config, File Upload Middleware
 │   │   └── ...
 │   ├── prisma/
-│   │   ├── schema.prisma           # ORM Schema (Post, PostItem, PostItemImage)
+│   │   ├── schema.prisma           # ORM Schema (Post, Image)
 │   │   └── migrations/
 │   │       ├── 20260211151855_init/
 │   │       ├── 20260420190000_add_post_items/
@@ -117,6 +118,8 @@ Ein moderner Blog für Fashion-Collections mit Multi-Artikel-Support, Image Gall
 ---
 
 ## 📝 Changelog & Detaillierte Änderungen
+
+Die folgenden Phasen dokumentieren frühere Entwicklungsstände; das aktuelle Datenmodell und die API stehen weiter unten.
 
 ### Phase 1: Header & Visual Polish (Abgeschlossen)
 
@@ -458,43 +461,20 @@ export default function PageLayout({ children, withFooter }: PageLayoutProps) {
 
 ## 🗄️ Datenmodell
 
-### Post (Collection/Release)
+### Post (ein Artikel)
 ```
 Post {
   id: Int (PK)
-  title: String              // z.B. "7T6 Signature Kollektion"
-  description: String        // z.B. "Hier haben wir unsere Klassiker..."
-  images: Image[]            // Hero-Bilder (legacy)
-  items: PostItem[]          // Artikel mit Details
+  title: String
+  description: String
+  ebayUrl: String?           // optional
+  images: Image[]
   createdAt: DateTime
   updatedAt: DateTime
 }
 ```
 
-### PostItem (Artikel/Variante in einer Collection)
-```
-PostItem {
-  id: Int (PK)
-  postId: Int (FK)
-  title: String              // z.B. "7T6 Big Logo Black on Black"
-  description: String        // z.B. "Unser Big Logo Schwarz auf Schwarz"
-  ebayUrl: String? (optional) // z.B. "https://www.ebay.de/itm/236761866675"
-  images: PostItemImage[]    // Artikel-spezifische Bilder
-  createdAt: DateTime
-  updatedAt: DateTime
-}
-```
-
-### PostItemImage (Bilder für Artikel)
-```
-PostItemImage {
-  id: Int (PK)
-  postItemId: Int (FK)
-  url: String                // z.B. "/uploads/1776696482275-..."
-}
-```
-
-### Image (Legacy Hero-Bilder)
+### Image (Artikelbilder)
 ```
 Image {
   id: Int (PK)
@@ -508,7 +488,7 @@ Image {
 ## 🔌 API-Referenz
 
 ### Authentication
-- **POST /api/login** - Admin JWT Login
+- **POST /api/admin/login** - Admin JWT Login
   ```json
   {
     "email": "admin@7t6.de",
@@ -517,54 +497,16 @@ Image {
   ```
   → Response: JWT Token (httpOnly Cookie)
 
-### Posts/Collections
-- **GET /api/posts** - Alle Posts mit Items + Bilder
-  ```json
-  [
-    {
-      "id": 1,
-      "title": "7T6 Signature Kollektion",
-      "description": "...",
-      "images": [{ "id": 1, "url": "/uploads/..." }],
-      "items": [
-        {
-          "id": 1,
-          "title": "7T6 Big Logo Black",
-          "description": "...",
-          "ebayUrl": "https://www.ebay.de/itm/...",
-          "images": [{ "id": 1, "url": "/uploads/..." }]
-        }
-      ]
-    }
-  ]
-  ```
+### Artikel
+- **GET /api/posts** – `{ ok, posts }` mit Bildern.
+- **GET /api/posts/:id** – `{ ok, post }` für einen Artikel.
+- **POST /api/posts** – multipart mit `title`, `description`, optional `ebayUrl` und mindestens einem `files`-Bild (Admin).
+- **POST /api/uploads/chunk** und **POST /api/posts/chunked** – Upload in Teilen; letzterer erwartet `title`, `description`, optional `ebayUrl` und `uploadedFiles` (Admin).
+- **PUT /api/posts/:id** – JSON mit `title`, `description` und `ebayUrl` (Admin).
+- **POST /api/posts/:id/images** und **DELETE /api/posts/:id/images/:imageId** – Bilder hinzufügen bzw. entfernen (Admin).
+- **DELETE /api/posts/:id** – Artikel löschen (Admin).
 
-- **GET /api/posts/:id** - Einzelne Collection + alle Items
-  ```json
-  {
-    "id": 1,
-    "title": "...",
-    "items": [{ ... }]
-  }
-  ```
-
-- **POST /api/posts** - Neue Collection erstellen (Admin only)
-  ```
-  FormData:
-  - title: "7T6 Signature Kollektion"
-  - description: "..."
-  - files: [File, File, ...] (Hero-Bilder, optional)
-  - articles: JSON stringified ArticleDraft[]
-  - articleImages-0: [Files für Artikel 0]
-  - articleImages-1: [Files für Artikel 1]
-  ```
-
-- **PUT /api/posts/:id** - Collection updaten (Admin only)
-  ```
-  Gleiche Struktur wie POST
-  ```
-
-- **DELETE /api/posts/:id** - Collection löschen (Admin only)
+Die Migration `20261130160000_single_product_posts` entfernt die bisherigen Kollektionsfelder: Artikel werden zu einzelnen Beiträgen, der erste behält die bisherige Beitrags-ID. Beiträge ohne Artikel behalten ihren Titel und ihre Beschreibung. Vor einer Migration eine Datenbanksicherung erstellen.
 
 ---
 
@@ -658,29 +600,24 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 ## 🎯 Nutzung & Workflows
 
-### Workflow 1: Neue Collection mit Multi-Artikeln erstellen
+### Workflow 1: Neuen Artikel erstellen
 1. Admin Login
-2. Admin Page → "Neue Collection"
-3. Title + Description eingeben
-4. **Artikel hinzufügen:**
-   - "Artikel 1": Title, Description, eBay URL (optional), Images
-   - "Artikel 2": Title, Description, eBay URL (optional), Images
-   - ➕ "Artikel hinzufügen" für mehr
-5. Submit → Collection + 2 Articles + Images in DB
-6. Homepage: Featured Post zeigt Hero-Bild
-7. Detailseite: Alle Artikel mit Bildern + eBay-Buttons
+2. Artikeltitel, Beschreibung und optional eBay-Link eingeben.
+3. Bilder auswählen und in die gewünschte Reihenfolge bringen.
+4. Veröffentlichen; jeder weitere Artikel erhält einen eigenen Beitrag.
+5. Unter „Bestehende Artikel“ lassen sich Titel, Beschreibung, Bilder und eBay-Link bearbeiten. Neu hochgeladene Bilder werden sofort hinzugefügt; markierte Bilder werden beim Speichern entfernt.
 
 ### Workflow 2: Einzelne Artikel-Images hochladen
-1. Admin Form: Pro Artikel gibt es eigenes Image-Upload-Feld
+1. Admin Form: Bilder für den Artikel auswählen
 2. Reihenfolge im Formular mit "Hoch/Runter" festlegen
-3. Max 40 Dateien pro Collection (Multer Limit)
+3. Maximal 40 Dateien pro neuem Artikel
 4. Server speichert in `/backend/uploads/`
 5. Path: `/uploads/TIMESTAMP-FILENAME.jpg`
 
 ### Workflow 3: eBay Links pro Artikel
 1. Admin Form: Optional eBay-URL pro Artikel eingeben
 2. Backend validiert: Muss mit `http://` oder `https://` beginnen
-3. Detailseite: Zeigt "Auf eBay ansehen" Button (nur wenn URL gesetzt)
+3. Detailseite: Zeigt "Go to eBay" (nur wenn URL gesetzt)
 4. Klick → öffnet eBay-Listing in neuem Tab
 
 ---
@@ -691,7 +628,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 2. **Local File Storage:** Uploads landen in `backend/uploads/`. Für Production: zu Azure Blob Storage oder AWS S3 migrieren
 
-3. **Backward Compatibility:** Legacy-Posts ohne Items werden noch unterstützt (fallback zu `post.items ?? []`)
+3. **Migration:** Frühere Artikel einer Kollektion werden in getrennte Beiträge überführt; die bisherigen Kollektions-Texte werden dabei entfernt.
 
 4. **Image Performance:** Bei großen/vielen Bildern: Sharp-Integration für Komprimierung empfohlen (Out of Scope für jetzt)
 
@@ -733,5 +670,5 @@ npx tsc --noEmit
 ---
 
 **Version:** 1.0.0 (April 2026)  
-**Letzter Update:** Multi-Artikel + eBay Integration vollständig  
+**Letzter Update:** Einzelne Artikelbeiträge mit eBay Integration
 **Status:** 🟢 Production Ready (für Entwicklung, noch kein Cloud Deployment)

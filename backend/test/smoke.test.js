@@ -41,6 +41,9 @@ test('smoke flow: admin login, create post with image, retrieve post', async (t)
   const tmpDir = fs.mkdtempSync(path.join(__dirname, 'tmp-'))
   const imagePath = path.join(tmpDir, 'smoke-image.png')
   fs.writeFileSync(imagePath, pngBuffer)
+  let postId
+  let chunkPostId
+  let cookieHeader
 
   try {
     const loginResponse = await fetch(`${baseUrl}/api/admin/login`, {
@@ -56,14 +59,14 @@ test('smoke flow: admin login, create post with image, retrieve post', async (t)
     const loginBody = await loginResponse.json()
     assert.equal(loginBody.ok, true)
 
-    const cookieHeader = loginResponse.headers.get('set-cookie')
+    cookieHeader = loginResponse.headers.get('set-cookie')
     assert.ok(cookieHeader)
 
     const form = new FormData()
-    form.append('title', 'Smoke Test Collection')
-    form.append('description', 'Created by smoke test')
-    form.append('articleImages-0', new Blob([fs.readFileSync(imagePath)], { type: 'image/png' }), 'smoke-image.png')
-    form.append('articles', JSON.stringify([{ title: 'Smoke Article', description: 'Smoke body', ebayUrl: '' }]))
+    form.append('title', 'Smoke Test Article')
+    form.append('description', 'Created by smoke test\nSecond paragraph')
+    form.append('ebayUrl', 'https://www.ebay.de/itm/123')
+    form.append('files', new Blob([fs.readFileSync(imagePath)], { type: 'image/png' }), 'smoke-image.png')
 
     const createResponse = await fetch(`${baseUrl}/api/posts`, {
       method: 'POST',
@@ -78,13 +81,74 @@ test('smoke flow: admin login, create post with image, retrieve post', async (t)
     const createBody = await createResponse.json()
     assert.equal(createBody.ok, true)
     assert.ok(createBody.post?.id)
+    postId = createBody.post.id
 
     const getResponse = await fetch(`${baseUrl}/api/posts/${createBody.post.id}`)
     assert.equal(getResponse.status, 200)
     const getBody = await getResponse.json()
-    assert.equal(getBody.post?.title, 'Smoke Test Collection')
-    assert.ok(getBody.post?.items?.length)
+    assert.equal(getBody.post?.title, 'Smoke Test Article')
+    assert.equal(getBody.post?.description, 'Created by smoke test\nSecond paragraph')
+    assert.equal(getBody.post?.ebayUrl, 'https://www.ebay.de/itm/123')
+    assert.equal(getBody.post?.images?.length, 1)
+
+    const updateResponse = await fetch(`${baseUrl}/api/posts/${postId}`, {
+      method: 'PUT',
+      headers: { origin: 'http://localhost:5173', cookie: cookieHeader, 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'Smoke Test Updated', description: 'Neue Beschreibung', ebayUrl: 'https://www.ebay.de/itm/456' }),
+    })
+    assert.equal(updateResponse.status, 200)
+    const updated = await updateResponse.json()
+    assert.equal(updated.post.title, 'Smoke Test Updated')
+    assert.equal(updated.post.ebayUrl, 'https://www.ebay.de/itm/456')
+
+    const imageForm = new FormData()
+    imageForm.append('files', new Blob([pngBuffer], { type: 'image/png' }), 'second-image.png')
+    const addImage = await fetch(`${baseUrl}/api/posts/${postId}/images`, {
+      method: 'POST', headers: { origin: 'http://localhost:5173', cookie: cookieHeader }, body: imageForm,
+    })
+    assert.equal(addImage.status, 200)
+    const imageBody = await addImage.json()
+    assert.equal(imageBody.post.images.length, 2)
+
+    const deleteImage = await fetch(`${baseUrl}/api/posts/${postId}/images/${imageBody.post.images[1].id}`, {
+      method: 'DELETE', headers: { origin: 'http://localhost:5173', cookie: cookieHeader },
+    })
+    assert.equal(deleteImage.status, 200)
+    assert.equal((await deleteImage.json()).post.images.length, 1)
+
+    const chunk = new FormData()
+    chunk.append('uploadId', `smoke-${Date.now()}`)
+    chunk.append('filename', 'smoke-chunk.png')
+    chunk.append('chunkIndex', '0')
+    chunk.append('totalChunks', '1')
+    chunk.append('chunk', new Blob([pngBuffer], { type: 'image/png' }), 'smoke-chunk.png')
+    const chunkResponse = await fetch(`${baseUrl}/api/uploads/chunk`, {
+      method: 'POST', headers: { origin: 'http://localhost:5173', cookie: cookieHeader }, body: chunk,
+    })
+    assert.equal(chunkResponse.status, 200)
+    const uploaded = await chunkResponse.json()
+    const chunkCreate = await fetch(`${baseUrl}/api/posts/chunked`, {
+      method: 'POST',
+      headers: { origin: 'http://localhost:5173', cookie: cookieHeader, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Smoke Test Chunk', description: 'Artikelbeschreibung', ebayUrl: 'https://www.ebay.de/itm/789',
+        uploadedFiles: [{ filename: uploaded.filename, originalname: 'smoke-chunk.png' }],
+      }),
+    })
+    assert.equal(chunkCreate.status, 200)
+    const chunkBody = await chunkCreate.json()
+    chunkPostId = chunkBody.post.id
+    assert.equal(chunkBody.post.title, 'Smoke Test Chunk')
+    assert.equal(chunkBody.post.ebayUrl, 'https://www.ebay.de/itm/789')
+    assert.equal(chunkBody.post.images.length, 1)
   } finally {
+    for (const id of [postId, chunkPostId]) {
+      if (!id || !cookieHeader) continue
+      const deleted = await fetch(`${baseUrl}/api/posts/${id}`, {
+        method: 'DELETE', headers: { origin: 'http://localhost:5173', cookie: cookieHeader },
+      })
+      assert.equal(deleted.status, 200)
+    }
     fs.rmSync(tmpDir, { recursive: true, force: true })
   }
 })

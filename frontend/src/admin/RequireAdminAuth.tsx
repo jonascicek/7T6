@@ -21,8 +21,8 @@ export default function RequireAdminAuth({ children }: RequireAdminAuthProps) {
 
   if (authState === 'checking') {
     return (
-      <div className="min-h-screen bg-neutral-950 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-2 border-neutral-700 border-t-white" />
+      <div className="min-h-screen bg-white flex items-center justify-center">
+        <div role="status" aria-label="Anmeldung wird geprüft" className="animate-spin rounded-full h-12 w-12 border-2 border-neutral-200 border-t-neutral-900" />
       </div>
     )
   }

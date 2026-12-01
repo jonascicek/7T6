@@ -36,22 +36,23 @@ export default function AdminLoginPage() {
   }
 
   return (
-    <PageLayout containerClassName="bg-neutral-950 text-neutral-100" mainClassName="pb-20">
-      <div className="px-6">
-        <div className="max-w-md mx-auto border border-neutral-800 bg-black p-8 md:p-10">
-          <p className="text-sm tracking-[0.18em] text-neutral-500 mb-4 uppercase">Admin Login</p>
-          <h1 className="font-display text-5xl tracking-wide text-white mb-4">Anmelden</h1>
-          <p className="text-sm text-neutral-400 mb-8">Nutze deine Admin-Zugangsdaten, um neue Kollektionen zu veröffentlichen.</p>
+    <PageLayout containerClassName="bg-white text-neutral-900" mainClassName="pb-20">
+      <div className="px-5 pt-10 md:pt-14">
+        <div className="max-w-md mx-auto rounded-2xl border border-neutral-200 p-6 md:p-8">
+          <p className="text-xs tracking-[0.16em] text-neutral-500 mb-3 uppercase">Admin</p>
+          <h1 className="text-3xl font-semibold tracking-tight mb-3">Anmelden</h1>
+          <p className="text-sm text-neutral-600 mb-8">Melde dich an, um Artikel zu verwalten.</p>
 
           <form onSubmit={submit} className="space-y-6">
             <div>
-              <label className="block text-xs tracking-[0.14em] text-neutral-400 uppercase mb-2">E-Mail</label>
+              <label htmlFor="admin-email" className="block text-sm font-medium text-neutral-900 mb-2">E-Mail</label>
               <input
+                id="admin-email"
                 type="email"
                 autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full bg-neutral-900 border border-neutral-700 px-4 py-3 text-white placeholder-neutral-500 focus:outline-none focus:border-neutral-400 transition"
+                className="w-full rounded-xl border border-neutral-200 bg-white px-4 py-3 text-neutral-900 placeholder-neutral-400 focus:outline-none focus:border-black transition-colors"
                 placeholder="admin@example.com"
                 required
                 autoFocus
@@ -59,13 +60,14 @@ export default function AdminLoginPage() {
             </div>
 
             <div>
-              <label className="block text-xs tracking-[0.14em] text-neutral-400 uppercase mb-2">Passwort</label>
+              <label htmlFor="admin-password" className="block text-sm font-medium text-neutral-900 mb-2">Passwort</label>
               <input
+                id="admin-password"
                 type="password"
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full bg-neutral-900 border border-neutral-700 px-4 py-3 text-white placeholder-neutral-500 focus:outline-none focus:border-neutral-400 transition"
+                className="w-full rounded-xl border border-neutral-200 bg-white px-4 py-3 text-neutral-900 placeholder-neutral-400 focus:outline-none focus:border-black transition-colors"
                 placeholder="********"
                 required
               />
@@ -74,13 +76,13 @@ export default function AdminLoginPage() {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full px-8 py-4 bg-white text-black font-medium tracking-[0.2em] hover:bg-neutral-200 transition disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full rounded-xl bg-black px-8 py-4 text-sm font-medium text-white hover:bg-neutral-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isLoading ? 'PRÜFE...' : 'LOGIN'}
             </button>
 
             {status && (
-              <div className="text-sm p-4 border bg-red-950/30 border-red-800 text-red-400">
+              <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
                 {status}
               </div>
             )}

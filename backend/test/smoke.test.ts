@@ -63,10 +63,10 @@ test('smoke flow: admin login, create post with image, retrieve post', async (t)
     assert.ok(cookieHeader)
 
     const form = new FormData()
-    form.append('title', 'Smoke Test Collection')
+    form.append('title', 'Smoke Test Article')
     form.append('description', 'Created by smoke test')
     form.append('files', new Blob([fs.readFileSync(imagePath)], { type: 'image/png' }), 'smoke-image.png')
-    form.append('articles', JSON.stringify([{ title: 'Smoke Article', description: 'Smoke body', ebayUrl: '' }]))
+    form.append('ebayUrl', 'https://www.ebay.de/itm/123')
 
     const createResponse = await fetch(`${baseUrl}/api/posts`, {
       method: 'POST',
@@ -90,7 +90,6 @@ test('smoke flow: admin login, create post with image, retrieve post', async (t)
       new Blob([fs.readFileSync(imagePath)], { type: 'image/png' }),
       'same-origin-upload.png'
     )
-    sameOriginForm.append('articles', JSON.stringify([{ title: 'Same Origin Item', description: 'Body', ebayUrl: '' }]))
 
     const sameOriginResponse = await fetch(`${baseUrl}/api/posts`, {
       method: 'POST',
@@ -106,8 +105,9 @@ test('smoke flow: admin login, create post with image, retrieve post', async (t)
     const getResponse = await fetch(`${baseUrl}/api/posts/${createBody.post.id}`)
     assert.equal(getResponse.status, 200)
     const getBody = await getResponse.json()
-    assert.equal(getBody.post?.title, 'Smoke Test Collection')
-    assert.ok(getBody.post?.items?.length)
+    assert.equal(getBody.post?.title, 'Smoke Test Article')
+    assert.equal(getBody.post?.ebayUrl, 'https://www.ebay.de/itm/123')
+    assert.ok(getBody.post?.images?.length)
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true })
   }

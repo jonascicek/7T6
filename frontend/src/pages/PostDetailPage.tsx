@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useEffect, useState } from 'react'
 import PageLayout from '../components/PageLayout'
 import api from '../lib/api'
 import { Link, useLocation } from '../lib/router'
@@ -8,7 +8,7 @@ interface Image {
   url: string
 }
 
-interface PostItem {
+interface Post {
   id: number
   title: string
   description: string
@@ -16,13 +16,117 @@ interface PostItem {
   images: Image[]
 }
 
-interface Post {
-  id: number
-  title: string
-  description: string
-  images: Image[]
-  items?: PostItem[]
-  createdAt: string
+function ProductGallery({ images, title }: { images: Image[]; title: string }) {
+  const [selectedIndex, setSelectedIndex] = useState(0)
+  const selectedImage = images[selectedIndex]
+
+  if (!selectedImage) {
+    return (
+      <div className="flex aspect-square max-h-[480px] items-center justify-center bg-neutral-50 text-sm text-neutral-500">
+        Kein Bild verfügbar.
+      </div>
+    )
+  }
+
+  return (
+    <div>
+      <div className="flex h-[min(60vh,480px)] min-h-[260px] items-center justify-center">
+        <img
+          src={selectedImage.url}
+          alt={`${title} – Bild ${selectedIndex + 1}`}
+          className="h-full w-full object-contain"
+        />
+      </div>
+      {images.length > 1 && (
+        <div className="mt-5 flex justify-center">
+          <div aria-label={`Bilder für ${title}`} className="flex max-w-full gap-2 overflow-x-auto rounded-2xl border border-neutral-200 p-2">
+            {images.map((image, index) => (
+              <button
+                key={image.id}
+                type="button"
+                onClick={() => setSelectedIndex(index)}
+                aria-label={`${title}: Bild ${index + 1} anzeigen`}
+                aria-pressed={index === selectedIndex}
+                className={`h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black ${
+                  index === selectedIndex ? 'border-black' : 'border-transparent'
+                }`}
+              >
+                <img src={image.url} alt="" className="h-full w-full bg-neutral-100 object-contain" />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ProductInfo({ item }: { item: Post }) {
+  const [selectedSize, setSelectedSize] = useState<string | null>(null)
+  const sizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL']
+
+  return (
+    <div className="mt-5 rounded-2xl border border-neutral-200 p-6 md:p-8">
+      <h1 className="text-xl font-semibold uppercase tracking-wide md:text-2xl">
+        {item.title}
+      </h1>
+      <p className="mt-4 line-clamp-3 whitespace-pre-line text-sm leading-relaxed text-neutral-600 md:text-base">
+        {item.description}
+      </p>
+
+      <div className="mt-7" role="group" aria-label={`Größe für ${item.title}`}>
+        <p className="text-sm uppercase tracking-wide">
+          Size {selectedSize && <span className="text-neutral-500">[ {selectedSize} ]</span>}
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {sizes.map((size) => (
+            <button
+              key={size}
+              type="button"
+              onClick={() => setSelectedSize(size)}
+              aria-pressed={selectedSize === size}
+              className={`min-w-12 rounded-lg border px-3 py-2 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black ${
+                selectedSize === size
+                  ? 'border-black bg-black text-white'
+                  : 'border-neutral-200 bg-white text-black hover:border-neutral-500'
+              }`}
+            >
+              {size}
+            </button>
+          ))}
+        </div>
+        <p className="mt-3 text-xs leading-relaxed text-neutral-500">
+          Größe und Verfügbarkeit bitte auf eBay auswählen bzw. prüfen. Die Auswahl wird nicht übertragen.
+        </p>
+      </div>
+
+      <details className="group mt-7 border-t border-neutral-200">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-5 text-sm [&::-webkit-details-marker]:hidden">
+          <span>Versand in 1 bis 2 Tagen</span>
+          <span className="shrink-0 text-neutral-500">
+            Details <span className="group-open:hidden">+</span><span className="hidden group-open:inline">−</span>
+          </span>
+        </summary>
+        <div className="pb-5 text-sm leading-relaxed text-neutral-600">
+          <p className="whitespace-pre-wrap">{item.description}</p>
+        </div>
+      </details>
+
+      {item.ebayUrl ? (
+        <a
+          href={item.ebayUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-2 flex w-full items-center justify-center rounded-xl bg-black px-6 py-4 text-sm font-medium text-white transition-colors hover:bg-neutral-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
+        >
+          Go to eBay
+          <span className="sr-only"> – {item.title} (öffnet in neuem Tab)</span>
+        </a>
+      ) : (
+        <p className="mt-2 text-sm text-neutral-500">Für diesen Artikel ist kein eBay-Angebot hinterlegt.</p>
+      )}
+    </div>
+  )
 }
 
 export default function PostDetailPage() {
@@ -31,243 +135,58 @@ export default function PostDetailPage() {
   const [post, setPost] = useState<Post | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [currentImageIndex, setCurrentImageIndex] = useState(0)
 
   useEffect(() => {
+    const controller = new AbortController()
+    setPost(null)
+    setLoading(true)
+    setError('')
+
     if (!id) {
       setError('Post nicht gefunden')
       setLoading(false)
-      return
+      return () => controller.abort()
     }
 
     api
-      .get(`/api/posts/${id}`)
+      .get(`/api/posts/${id}`, { signal: controller.signal })
       .then((res) => {
         setPost(res.data.post)
         setLoading(false)
       })
       .catch((err: unknown) => {
+        if (controller.signal.aborted) return
         const message = err instanceof Error ? err.message : 'Unbekannter Fehler'
         setError('Fehler beim Laden des Posts: ' + message)
         setLoading(false)
       })
+
+    return () => controller.abort()
   }, [id])
 
-  if (loading) {
+  if (loading || error || !post) {
     return (
-      <div className="min-h-screen bg-neutral-950 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-2 border-neutral-700 border-t-white" />
-      </div>
-    )
-  }
-
-  if (error) {
-    return (
-      <div className="min-h-screen bg-neutral-950 flex items-center justify-center">
-        <div className="text-center">
-          <p className="text-red-400 mb-4">{error}</p>
-          <Link
-            to="/"
-            className="inline-block px-6 py-3 bg-white text-black text-sm hover:bg-neutral-200 transition"
-          >
-            Zurück zur Startseite
-          </Link>
+      <PageLayout withFooter containerClassName="bg-white text-neutral-900">
+        <div className="flex min-h-[60vh] items-center justify-center px-6 text-center">
+          {loading ? (
+            <p role="status" className="text-sm text-neutral-500">Beitrag wird geladen...</p>
+          ) : (
+            <div>
+              <p className="mb-4 text-sm text-neutral-700">{error || 'Post nicht gefunden.'}</p>
+              <Link to="/" className="text-sm underline underline-offset-4">Zurück zur Startseite</Link>
+            </div>
+          )}
         </div>
-      </div>
+      </PageLayout>
     )
   }
-
-  if (!post) {
-    return (
-      <div className="min-h-screen bg-neutral-950 flex items-center justify-center">
-        <div className="text-center">
-          <p className="text-neutral-500 mb-4">Post nicht gefunden.</p>
-          <Link
-            to="/"
-            className="inline-block px-6 py-3 bg-white text-black text-sm hover:bg-neutral-200 transition"
-          >
-            Zurück zur Startseite
-          </Link>
-        </div>
-      </div>
-    )
-  }
-
-  const postItems = post.items ?? []
-  const hasItems = postItems.length > 0
-  const heroImages = hasItems ? postItems[0].images : post.images
 
   return (
-    <PageLayout withFooter containerClassName="bg-neutral-950 text-white">
-
-      <section className="pt-20">
-        {heroImages.length > 0 && (
-          <div className="relative">
-            <div className="w-full h-[85vh] bg-neutral-900 overflow-hidden">
-              <img
-                src={heroImages[currentImageIndex].url}
-                alt={post.title}
-                className="w-full h-full object-contain"
-              />
-            </div>
-
-            {heroImages.length > 1 && (
-              <>
-                <button
-                  onClick={() =>
-                    setCurrentImageIndex((prev) =>
-                      prev === 0 ? heroImages.length - 1 : prev - 1
-                    )
-                  }
-                  className="absolute left-6 top-1/2 -translate-y-1/2 w-12 h-12 bg-black/80 hover:bg-black text-white flex items-center justify-center transition"
-                  aria-label="Previous image"
-                >
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                  </svg>
-                </button>
-                <button
-                  onClick={() =>
-                    setCurrentImageIndex((prev) =>
-                      prev === heroImages.length - 1 ? 0 : prev + 1
-                    )
-                  }
-                  className="absolute right-6 top-1/2 -translate-y-1/2 w-12 h-12 bg-black/80 hover:bg-black text-white flex items-center justify-center transition"
-                  aria-label="Next image"
-                >
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                  </svg>
-                </button>
-
-                <div className="absolute bottom-8 left-1/2 -translate-x-1/2 flex gap-2">
-                  {heroImages.map((_, index) => (
-                    <button
-                      key={index}
-                      onClick={() => setCurrentImageIndex(index)}
-                      className={`w-2 h-2 rounded-full transition ${
-                        index === currentImageIndex ? 'bg-white w-8' : 'bg-white/50'
-                      }`}
-                      aria-label={`Image ${index + 1}`}
-                    />
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        )}
-      </section>
-
-      <article className="max-w-4xl mx-auto px-6 lg:px-8 py-20">
-        <div className="mb-8 pb-8 border-b border-neutral-800">
-          <p className="text-sm tracking-[0.18em] text-neutral-500 mb-4 uppercase">
-            {new Date(post.createdAt).toLocaleDateString('de-DE', {
-              year: 'numeric',
-              month: 'long',
-              day: 'numeric',
-            })}
-          </p>
-          <h1 className="font-display text-5xl md:text-7xl lg:text-8xl tracking-wide text-white leading-[0.95]">
-            {post.title}
-          </h1>
-        </div>
-
-        {hasItems ? (
-          <div className="space-y-16">
-            {postItems.map((item) => (
-              <section key={item.id} className="border-t border-neutral-800 pt-10">
-                <h2 className="text-3xl md:text-4xl font-light tracking-tight text-white mb-4">{item.title}</h2>
-                <p className="text-neutral-300 text-base md:text-lg leading-relaxed whitespace-pre-wrap mb-8">
-                  {item.description}
-                </p>
-
-                {item.ebayUrl ? (
-                  <a
-                    href={item.ebayUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 px-6 py-3 mb-8 border border-neutral-600 text-neutral-100 text-xs tracking-[0.16em] uppercase hover:border-white hover:text-white transition"
-                  >
-                    Auf eBay ansehen
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5h5m0 0v5m0-5L10 14" />
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 9v10h10" />
-                    </svg>
-                  </a>
-                ) : null}
-
-                {item.images.length > 0 && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {item.images.map((img, index) => (
-                      <div key={img.id} className="aspect-[4/5] overflow-hidden bg-neutral-900 group">
-                        <img
-                          src={img.url}
-                          alt={`${item.title} - ${index + 1}`}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            ))}
-          </div>
-        ) : (
-          <>
-            <div className="prose prose-lg max-w-none">
-              <p className="text-lg md:text-xl text-neutral-300 leading-relaxed whitespace-pre-wrap font-light">
-                {post.description}
-              </p>
-            </div>
-
-            {post.images.length > 1 && (
-              <div className="mt-20 grid grid-cols-1 md:grid-cols-2 gap-6">
-                {post.images.slice(1).map((img, index) => (
-                  <div
-                    key={img.id}
-                    className="aspect-[4/5] overflow-hidden bg-neutral-900 cursor-pointer group"
-                    onClick={() => setCurrentImageIndex(index + 1)}
-                  >
-                    <img
-                      src={img.url}
-                      alt={`${post.title} - ${index + 2}`}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
-          </>
-        )}
-
-        <div className="mt-20 pt-12 border-t border-neutral-800">
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-            <div>
-              <p className="text-sm tracking-[0.16em] text-neutral-500 mb-2 uppercase">Teilen</p>
-              <div className="flex gap-4">
-                <button className="text-neutral-400 hover:text-white transition" aria-label="Teilen auf Twitter">
-                  <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
-                    <path d="M24 4.557c-.883.392-1.832.656-2.828.775 1.017-.609 1.798-1.574 2.165-2.724-.951.564-2.005.974-3.127 1.195-.897-.957-2.178-1.555-3.594-1.555-3.179 0-5.515 2.966-4.797 6.045-4.091-.205-7.719-2.165-10.148-5.144-1.29 2.213-.669 5.108 1.523 6.574-.806-.026-1.566-.247-2.229-.616-.054 2.281 1.581 4.415 3.949 4.89-.693.188-1.452.232-2.224.084.626 1.956 2.444 3.379 4.6 3.419-2.07 1.623-4.678 2.348-7.29 2.04 2.179 1.397 4.768 2.212 7.548 2.212 9.142 0 14.307-7.721 13.995-14.646.962-.695 1.797-1.562 2.457-2.549z" />
-                  </svg>
-                </button>
-                <button className="text-neutral-400 hover:text-white transition" aria-label="Teilen auf Instagram">
-                  <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
-                    <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-
-            <Link
-              to="/"
-              className="px-8 py-3 bg-white text-black text-sm tracking-[0.16em] hover:bg-neutral-200 transition"
-            >
-              Mehr Kollektionen
-            </Link>
-          </div>
-        </div>
+    <PageLayout withFooter containerClassName="bg-white text-neutral-900">
+      <article className="mx-auto max-w-3xl px-5 pb-20 pt-10 md:px-8 md:pt-14">
+        <ProductGallery key={`gallery-${post.id}`} images={post.images} title={post.title} />
+        <ProductInfo key={`info-${post.id}`} item={post} />
       </article>
-
     </PageLayout>
   )
 }

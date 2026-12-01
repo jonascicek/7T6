@@ -177,7 +177,7 @@ const parsePostId = (value: unknown) => {
 
 const validatePostPayload = (rawTitle: unknown, rawDescription: unknown) => {
   const title = normalizeText(rawTitle)
-  const description = normalizeText(rawDescription)
+  const description = typeof rawDescription === 'string' ? rawDescription.replace(/\r\n?/g, '\n').trim() : ''
 
   if (!title || !description) {
     return { error: 'title und description erforderlich' as const }
@@ -192,19 +192,6 @@ const validatePostPayload = (rawTitle: unknown, rawDescription: unknown) => {
   }
 
   return { title, description }
-}
-
-type ArticleDraft = {
-  title: string
-  description: string
-  ebayUrl: string | null
-}
-
-type ItemUpdateDraft = {
-  id: number
-  title: string
-  description: string
-  ebayUrl: string | null
 }
 
 const normalizeOptionalHttpUrl = (value: unknown) => {
@@ -226,83 +213,8 @@ const normalizeOptionalHttpUrl = (value: unknown) => {
   }
 }
 
-const parseArticleDrafts = (value: unknown): ArticleDraft[] | null => {
-  if (typeof value !== 'string' || !value.trim()) {
-    return null
-  }
-
-  try {
-    const parsed = JSON.parse(value)
-    if (!Array.isArray(parsed)) {
-      return null
-    }
-
-    const drafts: ArticleDraft[] = []
-    for (const item of parsed) {
-      const title = normalizeText((item as { title?: unknown })?.title)
-      const description = normalizeText((item as { description?: unknown })?.description)
-      const rawEbayUrl = (item as { ebayUrl?: unknown })?.ebayUrl
-      const ebayUrl = normalizeOptionalHttpUrl(rawEbayUrl)
-
-      if (!title || !description) {
-        return null
-      }
-
-      if (typeof rawEbayUrl === 'string' && normalizeText(rawEbayUrl) && !ebayUrl) {
-        return null
-      }
-
-      if (title.length > 140 || description.length > 4000) {
-        return null
-      }
-
-      drafts.push({ title, description, ebayUrl })
-    }
-
-    return drafts.length > 0 ? drafts : null
-  } catch {
-    return null
-  }
-}
-
-const parseItemUpdateDrafts = (value: unknown): ItemUpdateDraft[] | null => {
-  if (typeof value !== 'object' || !value || !Array.isArray(value)) {
-    return null
-  }
-
-  const drafts: ItemUpdateDraft[] = []
-  for (const item of value) {
-    const idValue = (item as { id?: unknown })?.id
-    const id = typeof idValue === 'number' ? idValue : Number(idValue)
-    const title = normalizeText((item as { title?: unknown })?.title)
-    const description = normalizeText((item as { description?: unknown })?.description)
-    const rawEbayUrl = (item as { ebayUrl?: unknown })?.ebayUrl
-    const ebayUrl = normalizeOptionalHttpUrl(rawEbayUrl)
-
-    if (!Number.isInteger(id) || id <= 0 || !title || !description) {
-      return null
-    }
-
-    if (typeof rawEbayUrl === 'string' && normalizeText(rawEbayUrl) && !ebayUrl) {
-      return null
-    }
-
-    if (title.length > 140 || description.length > 4000) {
-      return null
-    }
-
-    drafts.push({ id, title, description, ebayUrl })
-  }
-
-  return drafts.length > 0 ? drafts : null
-}
-
 const postInclude = {
-  images: true,
-  items: {
-    include: { images: true },
-    orderBy: { createdAt: 'asc' as const },
-  },
+  images: { orderBy: [{ createdAt: 'asc' as const }, { id: 'asc' as const }] },
 }
 
 const isAdminAuthConfigured = () => Boolean(adminEmail && adminPasswordHash && jwtSecret)
@@ -550,56 +462,39 @@ app.post('/api/uploads/chunk', validateOriginHeader, chunkUploadLimiter, require
   }
 })
 
-// Finalize a collection after all images have arrived in separate chunks.
+// Finalize a product after all images have arrived in separate chunks.
 app.post('/api/posts/chunked', validateOriginHeader, uploadLimiter, requireAdminAuth, async (req, res) => {
   const uploadedFiles = Array.isArray(req.body.uploadedFiles) ? req.body.uploadedFiles : []
 
   try {
     const validated = validatePostPayload(req.body.title, req.body.description)
-    const articleDrafts = parseArticleDrafts(req.body.articles)
-    if ('error' in validated || !articleDrafts || uploadedFiles.length === 0 || uploadedFiles.length > 40) {
-      return res.status(400).json({ ok: false, error: 'Ungueltige Kollektion oder Bilder' })
+    const ebayUrl = normalizeOptionalHttpUrl(req.body.ebayUrl)
+    if ('error' in validated || (normalizeText(req.body.ebayUrl) && !ebayUrl) ||
+      typeof req.body.articles !== 'undefined' || uploadedFiles.length === 0 || uploadedFiles.length > 40) {
+      return res.status(400).json({ ok: false, error: 'Ungueltiger Artikel oder Bilder' })
     }
 
-    const filesByArticle = new Map<number, { filename: string; originalname: string }[]>()
+    const filenames: string[] = []
     for (const uploaded of uploadedFiles) {
-      const articleIndex = Number(uploaded?.articleIndex)
       const filename = typeof uploaded?.filename === 'string' ? path.basename(uploaded.filename) : ''
       const originalname = typeof uploaded?.originalname === 'string' ? path.basename(uploaded.originalname) : filename
       const filepath = path.join(__dirname, '..', 'uploads', filename)
-      if (!Number.isInteger(articleIndex) || articleIndex < 0 || articleIndex >= articleDrafts.length ||
-        !filename || filename !== uploaded?.filename || !fs.existsSync(filepath)) {
+      if (!filename || filename !== uploaded?.filename || !fs.existsSync(filepath)) {
         return res.status(400).json({ ok: false, error: 'Ungueltige Upload-Datei' })
       }
       const validation = await validateUploadedFile(filepath, originalname)
       if (!validation.valid) {
         return res.status(400).json({ ok: false, error: validation.error || 'Ungueltige Datei' })
       }
-      const existing = filesByArticle.get(articleIndex) || []
-      existing.push({ filename, originalname })
-      filesByArticle.set(articleIndex, existing)
+      filenames.push(filename)
     }
 
-    for (let index = 0; index < articleDrafts.length; index += 1) {
-      if ((filesByArticle.get(index) || []).length === 0) {
-        return res.status(400).json({ ok: false, error: `artikel ${index + 1} benoetigt mindestens ein Bild` })
-      }
-    }
-
-    const firstArticleFiles = filesByArticle.get(0) || []
     const post = await prisma.post.create({
       data: {
         title: validated.title,
         description: validated.description,
-        images: { create: firstArticleFiles.map((file) => ({ url: `/uploads/${file.filename}` })) },
-        items: {
-          create: articleDrafts.map((draft, index) => ({
-            title: draft.title,
-            description: draft.description,
-            ebayUrl: draft.ebayUrl,
-            images: { create: (filesByArticle.get(index) || []).map((file) => ({ url: `/uploads/${file.filename}` })) },
-          })),
-        },
+        ebayUrl,
+        images: { create: filenames.map((filename) => ({ url: `/uploads/${filename}` })) },
       },
       include: postInclude,
     })
@@ -611,8 +506,8 @@ app.post('/api/posts/chunked', validateOriginHeader, uploadLimiter, requireAdmin
   }
 })
 
-// POST /api/posts — erstelle neue Kollektion mit einem oder mehreren Artikeln
-app.post('/api/posts', validateOriginHeader, uploadLimiter, requireAdminAuth, uploadMiddleware.any(), async (req, res) => {
+// POST /api/posts — create one product
+app.post('/api/posts', validateOriginHeader, uploadLimiter, requireAdminAuth, uploadMiddleware.array('files', 40), async (req, res) => {
   try {
     const files = (req.files as Express.Multer.File[]) || []
     
@@ -635,8 +530,9 @@ app.post('/api/posts', validateOriginHeader, uploadLimiter, requireAdminAuth, up
     }
 
     const validated = validatePostPayload(req.body.title, req.body.description)
+    const ebayUrl = normalizeOptionalHttpUrl(req.body.ebayUrl)
 
-    if ('error' in validated) {
+    if ('error' in validated || (normalizeText(req.body.ebayUrl) && !ebayUrl) || typeof req.body.articles !== 'undefined') {
       // Cleanup all files on validation error
       for (const file of files) {
         try {
@@ -645,78 +541,7 @@ app.post('/api/posts', validateOriginHeader, uploadLimiter, requireAdminAuth, up
           // Ignore cleanup errors
         }
       }
-      return res.status(400).json({ ok: false, error: validated.error })
-    }
-
-    const articleDrafts = parseArticleDrafts(req.body.articles)
-
-    if (articleDrafts) {
-      const filesByArticle = new Map<number, Express.Multer.File[]>()
-
-      for (const file of files) {
-        const match = /^articleImages-(\d+)$/.exec(file.fieldname)
-        if (!match) continue
-        const index = Number(match[1])
-        const existing = filesByArticle.get(index) || []
-        existing.push(file)
-        filesByArticle.set(index, existing)
-      }
-
-      if (filesByArticle.size === 0) {
-        // Cleanup all files on validation error
-        for (const file of files) {
-          try {
-            fs.unlinkSync(file.path)
-          } catch (e) {
-            // Ignore cleanup errors
-          }
-        }
-        return res.status(400).json({ ok: false, error: 'mindestens ein Bild pro Artikel ist erforderlich' })
-      }
-
-      for (let i = 0; i < articleDrafts.length; i += 1) {
-        const itemFiles = filesByArticle.get(i) || []
-        if (itemFiles.length === 0) {
-          // Cleanup all files on validation error
-          for (const file of files) {
-            try {
-              fs.unlinkSync(file.path)
-            } catch (e) {
-              // Ignore cleanup errors
-            }
-          }
-          return res.status(400).json({ ok: false, error: `artikel ${i + 1} benoetigt mindestens ein Bild` })
-        }
-      }
-
-      const firstArticleFiles = filesByArticle.get(0) || []
-
-      const post = await prisma.post.create({
-        data: {
-          title: validated.title,
-          description: validated.description,
-          images: {
-            create: firstArticleFiles.map((f) => ({
-              url: '/uploads/' + f.filename,
-            })),
-          },
-          items: {
-            create: articleDrafts.map((draft, index) => ({
-              title: draft.title,
-              description: draft.description,
-              ebayUrl: draft.ebayUrl,
-              images: {
-                create: (filesByArticle.get(index) || []).map((f) => ({
-                  url: '/uploads/' + f.filename,
-                })),
-              },
-            })),
-          },
-        },
-        include: postInclude,
-      })
-
-      return res.json({ ok: true, post })
+      return res.status(400).json({ ok: false, error: 'error' in validated ? validated.error : 'Ungueltiger Artikel' })
     }
 
     if (!files || files.length === 0) {
@@ -728,6 +553,7 @@ app.post('/api/posts', validateOriginHeader, uploadLimiter, requireAdminAuth, up
       data: {
         title: validated.title,
         description: validated.description,
+        ebayUrl,
         images: {
           create: files.map((f) => ({
             url: '/uploads/' + f.filename,
@@ -779,12 +605,12 @@ app.get('/api/posts/:id', async (req, res) => {
   }
 })
 
-// POST /api/post-items/:itemId/images — add images to an existing article
-app.post('/api/post-items/:itemId/images', validateOriginHeader, uploadLimiter, requireAdminAuth, uploadMiddleware.array('files', 20), async (req, res) => {
+// POST /api/posts/:id/images — add images to a product
+app.post('/api/posts/:id/images', validateOriginHeader, uploadLimiter, requireAdminAuth, uploadMiddleware.array('files', 20), async (req, res) => {
   try {
-    const itemId = parsePostId(req.params.itemId)
-    if (!itemId) {
-      return res.status(400).json({ ok: false, error: 'invalid post item id' })
+    const id = parsePostId(req.params.id)
+    if (!id) {
+      return res.status(400).json({ ok: false, error: 'invalid post id' })
     }
 
     const files = (req.files as Express.Multer.File[]) || []
@@ -811,8 +637,8 @@ app.post('/api/post-items/:itemId/images', validateOriginHeader, uploadLimiter, 
       return res.status(400).json({ ok: false, error: 'mindestens ein Bild ist erforderlich' })
     }
 
-    const item = await prisma.postItem.findUnique({ where: { id: itemId }, select: { id: true } })
-    if (!item) {
+    const post = await prisma.post.findUnique({ where: { id }, select: { id: true } })
+    if (!post) {
       // Cleanup all files
       for (const file of files) {
         try {
@@ -821,48 +647,49 @@ app.post('/api/post-items/:itemId/images', validateOriginHeader, uploadLimiter, 
           // Ignore cleanup errors
         }
       }
-      return res.status(404).json({ ok: false, error: 'post item not found' })
+      return res.status(404).json({ ok: false, error: 'post not found' })
     }
 
-    await prisma.postItemImage.createMany({
+    await prisma.image.createMany({
       data: files.map((file) => ({
-        postItemId: itemId,
+        postId: id,
         url: '/uploads/' + file.filename,
       })),
     })
 
-    const updatedItem = await prisma.postItem.findUnique({
-      where: { id: itemId },
-      include: { images: { orderBy: { createdAt: 'asc' } } },
+    const updatedPost = await prisma.post.findUnique({
+      where: { id },
+      include: postInclude,
     })
 
-    return res.json({ ok: true, item: updatedItem })
+    return res.json({ ok: true, post: updatedPost })
   } catch (err) {
     console.error(err)
     return res.status(500).json({ ok: false, error: 'item image upload failed' })
   }
 })
 
-// DELETE /api/post-items/:itemId/images/:imageId — remove one image from an article
-app.delete('/api/post-items/:itemId/images/:imageId', validateOriginHeader, requireAdminAuth, async (req, res) => {
+// DELETE /api/posts/:id/images/:imageId — remove one product image
+app.delete('/api/posts/:id/images/:imageId', validateOriginHeader, requireAdminAuth, async (req, res) => {
   try {
-    const itemId = parsePostId(req.params.itemId)
+    const id = parsePostId(req.params.id)
     const imageId = parsePostId(req.params.imageId)
-    if (!itemId || !imageId) {
+    if (!id || !imageId) {
       return res.status(400).json({ ok: false, error: 'invalid id' })
     }
 
-    const image = await prisma.postItemImage.findUnique({
+    const image = await prisma.image.findUnique({
       where: { id: imageId },
-      select: { id: true, postItemId: true, url: true },
+      select: { id: true, postId: true, url: true },
     })
 
-    if (!image || image.postItemId !== itemId) {
+    if (!image || image.postId !== id) {
       return res.status(404).json({ ok: false, error: 'image not found' })
     }
 
-    // Delete file from filesystem
-    if (image.url.startsWith('/uploads/')) {
+    await prisma.image.delete({ where: { id: imageId } })
+
+    if (image.url.startsWith('/uploads/') && await prisma.image.count({ where: { url: image.url } }) === 0) {
       const filename = image.url.substring('/uploads/'.length)
       const uploadsDir = path.join(__dirname, '..', 'uploads')
       const filepath = path.join(uploadsDir, filename)
@@ -874,14 +701,12 @@ app.delete('/api/post-items/:itemId/images/:imageId', validateOriginHeader, requ
       }
     }
 
-    await prisma.postItemImage.delete({ where: { id: imageId } })
-
-    const updatedItem = await prisma.postItem.findUnique({
-      where: { id: itemId },
-      include: { images: { orderBy: { createdAt: 'asc' } } },
+    const updatedPost = await prisma.post.findUnique({
+      where: { id },
+      include: postInclude,
     })
 
-    return res.json({ ok: true, item: updatedItem })
+    return res.json({ ok: true, post: updatedPost })
   } catch (err) {
     console.error(err)
     return res.status(500).json({ ok: false, error: 'item image delete failed' })
@@ -901,54 +726,16 @@ app.put('/api/posts/:id', validateOriginHeader, requireAdminAuth, async (req, re
       return res.status(400).json({ ok: false, error: validated.error })
     }
 
-    const itemDrafts = typeof req.body?.items === 'undefined' ? null : parseItemUpdateDrafts(req.body.items)
-    if (typeof req.body?.items !== 'undefined' && !itemDrafts) {
-      return res.status(400).json({ ok: false, error: 'invalid items payload' })
+    const ebayUrl = normalizeOptionalHttpUrl(req.body.ebayUrl)
+    if ((normalizeText(req.body.ebayUrl) && !ebayUrl) || typeof req.body.items !== 'undefined') {
+      return res.status(400).json({ ok: false, error: 'invalid product payload' })
     }
 
-    let post
-    if (itemDrafts) {
-      const existingItems = await prisma.postItem.findMany({
-        where: { postId: id },
-        select: { id: true },
-      })
-
-      const existingIds = existingItems.map((item: { id: number }) => item.id).sort((a: number, b: number) => a - b)
-      const draftIds = itemDrafts.map((item) => item.id).sort((a: number, b: number) => a - b)
-
-      if (existingIds.length !== draftIds.length || existingIds.some((itemId: number, index: number) => itemId !== draftIds[index])) {
-        return res.status(400).json({ ok: false, error: 'items must match existing article ids' })
-      }
-
-      post = await prisma.$transaction(async (tx) => {
-        await tx.post.update({
-          where: { id },
-          data: { title: validated.title, description: validated.description },
-        })
-
-        for (const draft of itemDrafts) {
-          await tx.postItem.update({
-            where: { id: draft.id },
-            data: {
-              title: draft.title,
-              description: draft.description,
-              ebayUrl: draft.ebayUrl,
-            },
-          })
-        }
-
-        return tx.post.findUnique({
-          where: { id },
-          include: postInclude,
-        })
-      })
-    } else {
-      post = await prisma.post.update({
-        where: { id },
-        data: { title: validated.title, description: validated.description },
-        include: postInclude,
-      })
-    }
+    const post = await prisma.post.update({
+      where: { id },
+      data: { title: validated.title, description: validated.description, ebayUrl },
+      include: postInclude,
+    })
 
     if (!post) {
       return res.status(404).json({ ok: false, error: 'post not found' })
@@ -971,15 +758,10 @@ app.delete('/api/posts/:id', validateOriginHeader, requireAdminAuth, async (req,
       return res.status(400).json({ ok: false, error: 'invalid post id' })
     }
 
-    // Fetch post with all images and items to clean up files
+    // Fetch image URLs before deleting the post.
     const post = await prisma.post.findUnique({
       where: { id },
-      include: {
-        images: true,
-        items: {
-          include: { images: true }
-        }
-      }
+      include: { images: true },
     })
 
     if (!post) {
@@ -997,19 +779,12 @@ app.delete('/api/posts/:id', validateOriginHeader, requireAdminAuth, async (req,
       }
     }
     
-    // Item images
-    for (const item of post.items) {
-      for (const image of item.images) {
-        if (image.url.startsWith('/uploads/')) {
-          const filename = image.url.substring('/uploads/'.length)
-          filesToDelete.push(filename)
-        }
-      }
-    }
+    await prisma.post.delete({ where: { id } })
 
-    // Delete all files from disk
+    // Only delete files that are no longer referenced by another product.
     const uploadsDir = path.join(__dirname, '..', 'uploads')
-    for (const filename of filesToDelete) {
+    for (const filename of new Set(filesToDelete)) {
+      if (await prisma.image.count({ where: { url: `/uploads/${filename}` } }) > 0) continue
       const filepath = path.join(uploadsDir, filename)
       try {
         fs.unlinkSync(filepath)
@@ -1019,10 +794,6 @@ app.delete('/api/posts/:id', validateOriginHeader, requireAdminAuth, async (req,
       }
     }
 
-    // Delete post from database (cascade will handle items and images)
-    await prisma.post.delete({
-      where: { id },
-    })
     res.json({ ok: true })
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') {

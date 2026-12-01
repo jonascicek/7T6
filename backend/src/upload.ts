@@ -21,7 +21,7 @@ export const storage = multer.diskStorage({
 
 const allowedMimes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif'])
 const allowedExtensions = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif'])
-const allowedFieldName = /^(files|articleImages-\d+)$/
+const allowedFieldName = /^files$/
 const mimeTypeMap: Record<string, string[]> = {
   '.jpg': ['image/jpeg'],
   '.jpeg': ['image/jpeg'],

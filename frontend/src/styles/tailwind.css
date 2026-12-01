@@ -3,15 +3,12 @@
 @tailwind utilities;
 
 :root {
-	color-scheme: dark;
+	color-scheme: light;
 }
 
 body {
-	@apply text-neutral-100 antialiased;
-	background:
-		radial-gradient(1200px 600px at 20% -10%, rgba(115, 115, 115, 0.15), transparent 55%),
-		radial-gradient(900px 500px at 80% 0%, rgba(64, 64, 64, 0.12), transparent 55%),
-		#050505;
+	@apply text-neutral-900 antialiased;
+	background: #fff;
 	font-family: 'Outfit', sans-serif;
 }
 
