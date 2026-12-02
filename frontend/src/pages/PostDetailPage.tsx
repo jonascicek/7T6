@@ -31,8 +31,8 @@ function ProductGallery({ images, title }: { images: Image[]; title: string }) {
   }
 
   return (
-    <div>
-      <div className="flex h-[min(60vh,480px)] min-h-[260px] items-center justify-center">
+    <div className="min-w-0">
+      <div className="flex h-[min(60vh,480px)] min-h-[260px] items-center justify-center lg:h-[min(70vh,680px)]">
         <img
           src={selectedImage.url}
           alt={`${title} – Bild ${selectedIndex + 1}`}
@@ -40,7 +40,7 @@ function ProductGallery({ images, title }: { images: Image[]; title: string }) {
         />
       </div>
       {images.length > 1 && (
-        <div className="mt-5 flex justify-center">
+        <div className="mt-5 flex justify-center lg:justify-start">
           <div aria-label={`Bilder für ${title}`} className="flex max-w-full gap-2 overflow-x-auto rounded-2xl border border-neutral-200 p-2">
             {images.map((image, index) => (
               <button
@@ -68,8 +68,8 @@ function ProductInfo({ item }: { item: Post }) {
   const sizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL']
 
   return (
-    <div className="mt-5 rounded-2xl border border-neutral-200 p-6 md:p-8">
-      <h1 className="text-xl font-semibold uppercase tracking-wide md:text-2xl">
+    <div className="mt-5 min-w-0 rounded-2xl border border-neutral-200 p-6 md:p-8 lg:mt-0">
+      <h1 className="break-words text-xl font-semibold uppercase tracking-wide md:text-2xl">
         {item.title}
       </h1>
       <ProductDescription text={item.description} className="mt-4 line-clamp-3 text-sm leading-relaxed text-neutral-600 md:text-base" />
@@ -183,7 +183,7 @@ export default function PostDetailPage() {
 
   return (
     <PageLayout withFooter containerClassName="bg-white text-neutral-900">
-      <article className="mx-auto max-w-3xl px-5 pb-20 pt-10 md:px-8 md:pt-14">
+      <article className="mx-auto max-w-[1600px] px-5 pb-20 pt-10 md:px-8 md:pt-14 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,400px)] lg:items-end lg:gap-10">
         <ProductGallery key={`gallery-${post.id}`} images={post.images} title={post.title} />
         <ProductInfo key={`info-${post.id}`} item={post} />
       </article>

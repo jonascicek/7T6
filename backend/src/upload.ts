@@ -4,6 +4,7 @@ import fs from 'fs'
 import { fileTypeFromFile } from 'file-type'
 
 const uploadsDir = path.join(__dirname, '..', 'uploads')
+export const MAX_IMAGE_SIZE = 45 * 1024 * 1024
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true })
 
 export const storage = multer.diskStorage({
@@ -68,7 +69,7 @@ export const validateUploadedFile = async (
 export const uploadMiddleware = multer({
   storage,
   limits: {
-    fileSize: 20 * 1024 * 1024,  // 20MB pro Datei
+    fileSize: MAX_IMAGE_SIZE,
     files: 40,                    // max 40 Dateien
     fieldSize: 1 * 1024 * 1024,   // 1MB für non-file fields
     fields: 50,                   // max 50 fields

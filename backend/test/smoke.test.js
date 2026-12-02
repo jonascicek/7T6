@@ -13,6 +13,7 @@ process.env.ADMIN_PASSWORD_HASH = bcrypt.hashSync('smoke-pass-123', 12)
 process.env.CORS_ORIGINS = 'http://localhost:5173,http://127.0.0.1:5173'
 
 const { startServer, prisma } = require('../dist/index.js')
+const { uploadMiddleware } = require('../dist/upload.js')
 
 test('smoke flow: admin login, create post with image, retrieve post', async (t) => {
   const server = startServer(0)
@@ -152,6 +153,137 @@ test('smoke flow: admin login, create post with image, retrieve post', async (t)
     assert.equal(chunkBody.post.ebayUrl, 'https://www.ebay.de/itm/789')
     assert.equal(chunkBody.post.productType, 'watch')
     assert.equal(chunkBody.post.images.length, 1)
+
+    const uploadId = `smoke-edit-${Date.now()}`
+    let editedUpload
+    for (const [index, bytes] of [pngBuffer.subarray(0, 20), pngBuffer.subarray(20)].entries()) {
+      const part = new FormData()
+      part.append('uploadId', uploadId)
+      part.append('filename', 'edit.png')
+      part.append('chunkIndex', String(index))
+      part.append('totalChunks', '2')
+      part.append('chunk', new Blob([bytes], { type: 'image/png' }), 'edit.png')
+      const response = await fetch(`${baseUrl}/api/uploads/chunk`, {
+        method: 'POST', headers: { origin: 'http://localhost:5173', cookie: cookieHeader }, body: part,
+      })
+      assert.equal(response.status, 200)
+      editedUpload = await response.json()
+    }
+
+    const addChunkedImages = await fetch(`${baseUrl}/api/posts/${postId}/images/chunked`, {
+      method: 'POST',
+      headers: { origin: 'http://localhost:5173', cookie: cookieHeader, 'content-type': 'application/json' },
+      body: JSON.stringify({ uploadedFiles: [{ filename: editedUpload.filename, originalname: 'edit.png' }] }),
+    })
+    assert.equal(addChunkedImages.status, 200)
+    const chunkedImages = await addChunkedImages.json()
+    assert.equal(chunkedImages.post.images.length, 2)
+    assert.equal(chunkedImages.post.images[1].url, `/uploads/${editedUpload.filename}`)
+
+    const largeImageChunk = Buffer.alloc(4 * 1024 * 1024)
+    pngBuffer.copy(largeImageChunk)
+    const manyUploadedFiles = []
+    for (let imageIndex = 0; imageIndex < 7; imageIndex += 1) {
+      const uploadId = `smoke-many-${Date.now()}-${imageIndex}`
+      const originalname = `image-${imageIndex}.png`
+      let completedUpload
+      for (let index = 0; index < 5; index += 1) {
+        const part = new FormData()
+        part.append('uploadId', uploadId)
+        part.append('filename', originalname)
+        part.append('chunkIndex', String(index))
+        part.append('totalChunks', '5')
+        part.append('chunk', new Blob([index === 4 ? largeImageChunk.subarray(0, 2 * 1024 * 1024) : largeImageChunk], { type: 'image/png' }), originalname)
+        const response = await fetch(`${baseUrl}/api/uploads/chunk`, {
+          method: 'POST', headers: { origin: 'http://localhost:5173', cookie: cookieHeader }, body: part,
+        })
+        assert.equal(response.status, 200)
+        completedUpload = await response.json()
+      }
+      manyUploadedFiles.push({ filename: completedUpload.filename, originalname })
+    }
+    const addManyImages = await fetch(`${baseUrl}/api/posts/${postId}/images/chunked`, {
+      method: 'POST',
+      headers: { origin: 'http://localhost:5173', cookie: cookieHeader, 'content-type': 'application/json' },
+      body: JSON.stringify({ uploadedFiles: manyUploadedFiles }),
+    })
+    assert.equal(addManyImages.status, 200)
+    const addedImages = (await addManyImages.json()).post.images
+    assert.equal(addedImages.length, 9)
+    assert.deepEqual(addedImages.slice(-7).map((image) => image.url), manyUploadedFiles.map((file) => `/uploads/${file.filename}`))
+
+    const manyChunksId = `smoke-chunks-${Date.now()}`
+    const tinyChunks = Buffer.concat([pngBuffer, Buffer.alloc(500)])
+    let manyChunksUpload
+    for (let index = 0; index < 481; index += 1) {
+      const part = new FormData()
+      part.append('uploadId', manyChunksId)
+      part.append('filename', 'many-chunks.png')
+      part.append('chunkIndex', String(index))
+      part.append('totalChunks', '481')
+      part.append('chunk', new Blob([index === 480 ? tinyChunks.subarray(index) : tinyChunks.subarray(index, index + 1)], { type: 'image/png' }), 'many-chunks.png')
+      const response = await fetch(`${baseUrl}/api/uploads/chunk`, {
+        method: 'POST', headers: { origin: 'http://localhost:5173', cookie: cookieHeader }, body: part,
+      })
+      assert.equal(response.status, 200)
+      manyChunksUpload = await response.json()
+    }
+    const attachManyChunks = await fetch(`${baseUrl}/api/posts/${postId}/images/chunked`, {
+      method: 'POST',
+      headers: { origin: 'http://localhost:5173', cookie: cookieHeader, 'content-type': 'application/json' },
+      body: JSON.stringify({ uploadedFiles: [{ filename: manyChunksUpload.filename, originalname: 'many-chunks.png' }] }),
+    })
+    assert.equal(attachManyChunks.status, 200)
+
+    const atLimitId = `smoke-limit-${Date.now()}`
+    let atLimitUpload
+    for (let index = 0; index < 12; index += 1) {
+      const part = new FormData()
+      part.append('uploadId', atLimitId)
+      part.append('filename', 'at-limit.png')
+      part.append('chunkIndex', String(index))
+      part.append('totalChunks', '12')
+      part.append('chunk', new Blob([index === 11 ? largeImageChunk.subarray(0, 1024 * 1024) : largeImageChunk], { type: 'image/png' }), 'at-limit.png')
+      const response = await fetch(`${baseUrl}/api/uploads/chunk`, {
+        method: 'POST', headers: { origin: 'http://localhost:5173', cookie: cookieHeader }, body: part,
+      })
+      assert.equal(response.status, 200)
+      atLimitUpload = await response.json()
+    }
+    const attachAtLimit = await fetch(`${baseUrl}/api/posts/${postId}/images/chunked`, {
+      method: 'POST',
+      headers: { origin: 'http://localhost:5173', cookie: cookieHeader, 'content-type': 'application/json' },
+      body: JSON.stringify({ uploadedFiles: [{ filename: atLimitUpload.filename, originalname: 'at-limit.png' }] }),
+    })
+    assert.equal(attachAtLimit.status, 200)
+
+    const invalidChunkedImages = await fetch(`${baseUrl}/api/posts/${postId}/images/chunked`, {
+      method: 'POST',
+      headers: { origin: 'http://localhost:5173', cookie: cookieHeader, 'content-type': 'application/json' },
+      body: JSON.stringify({ uploadedFiles: [{ filename: '../edit.png', originalname: 'edit.png' }] }),
+    })
+    assert.equal(invalidChunkedImages.status, 400)
+    const missingPost = await fetch(`${baseUrl}/api/posts/999999999/images/chunked`, {
+      method: 'POST',
+      headers: { origin: 'http://localhost:5173', cookie: cookieHeader, 'content-type': 'application/json' },
+      body: JSON.stringify({ uploadedFiles: [{ filename: editedUpload.filename, originalname: 'edit.png' }] }),
+    })
+    assert.equal(missingPost.status, 404)
+
+    const oversizedId = `smoke-large-${Date.now()}`
+    for (const [index, size] of [...Array(11).fill(4 * 1024 * 1024), 1024 * 1024 + 1].entries()) {
+      const part = new FormData()
+      part.append('uploadId', oversizedId)
+      part.append('filename', 'large.png')
+      part.append('chunkIndex', String(index))
+      part.append('totalChunks', '12')
+      part.append('chunk', new Blob([Buffer.alloc(size)], { type: 'image/png' }), 'large.png')
+      const response = await fetch(`${baseUrl}/api/uploads/chunk`, {
+        method: 'POST', headers: { origin: 'http://localhost:5173', cookie: cookieHeader }, body: part,
+      })
+      assert.equal(response.status, index === 11 ? 413 : 200)
+    }
+    assert.equal(fs.existsSync(path.join(__dirname, '..', 'uploads', '.chunks', `${oversizedId}.part`)), false)
   } finally {
     for (const id of [postId, chunkPostId]) {
       if (!id || !cookieHeader) continue
@@ -161,5 +293,36 @@ test('smoke flow: admin login, create post with image, retrieve post', async (t)
       assert.equal(deleted.status, 200)
     }
     fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+})
+
+test('multipart upload accepts 45 MiB and rejects a larger image', async (t) => {
+  const express = require('express')
+  const app = express()
+  const uploadedPaths = []
+  app.post('/upload', uploadMiddleware.single('files'), (req, res) => {
+    uploadedPaths.push(req.file.path)
+    res.json({ size: req.file.size })
+  })
+  app.use((err, _req, res, _next) => res.status(400).json({ error: err.code }))
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(async () => {
+    for (const uploadedPath of uploadedPaths) {
+      if (fs.existsSync(uploadedPath)) fs.unlinkSync(uploadedPath)
+    }
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
+  })
+
+  const image = Buffer.alloc(45 * 1024 * 1024 + 1)
+  const baseUrl = `http://127.0.0.1:${server.address().port}`
+  for (const [size, expectedStatus] of [[image.length - 1, 200], [image.length, 400]]) {
+    const form = new FormData()
+    form.append('files', new Blob([image.subarray(0, size)], { type: 'image/png' }), 'limit.png')
+    const response = await fetch(`${baseUrl}/upload`, { method: 'POST', body: form })
+    assert.equal(response.status, expectedStatus)
+    const body = await response.json()
+    if (expectedStatus === 200) assert.equal(body.size, size)
+    else assert.equal(body.error, 'LIMIT_FILE_SIZE')
   }
 })

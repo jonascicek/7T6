@@ -26,6 +26,7 @@ Ein Fashion-Blog mit einem Artikel pro Beitrag, Bildergalerie, Admin-Panel und e
 
 2. **Image Gallery**
    - Großes Produktbild und auswählbare Vorschaubilder für jeden Artikel
+   - Auf großen Bildschirmen Bilder links und Artikeldetails rechts, auf kleinen untereinander
    - Responsive Image Sizing (mobile/tablet/desktop)
 
 3. **eBay Integration**
@@ -501,9 +502,10 @@ Image {
 - **GET /api/posts** – `{ ok, posts }` mit Bildern.
 - **GET /api/posts/:id** – `{ ok, post }` für einen Artikel.
 - **POST /api/posts** – multipart mit `title`, `description`, `productType` (`clothing` oder `watch`), optional `ebayUrl` und mindestens einem `files`-Bild (Admin).
-- **POST /api/uploads/chunk** und **POST /api/posts/chunked** – Upload in Teilen; letzterer erwartet `title`, `description`, `productType`, optional `ebayUrl` und `uploadedFiles` (Admin).
+- **POST /api/uploads/chunk** und **POST /api/posts/chunked** – Upload in Teilen; letzterer erwartet `title`, `description`, `productType`, optional `ebayUrl` und `uploadedFiles` (Admin; maximal 40 Bilder, je 45 MiB).
 - **PUT /api/posts/:id** – JSON mit `title`, `description`, `ebayUrl` und optional `productType` (Admin). `null` entfernt die Zuordnung.
 - **POST /api/posts/:id/images** und **DELETE /api/posts/:id/images/:imageId** – Bilder hinzufügen bzw. entfernen (Admin).
+- **POST /api/posts/:id/images/chunked** – zuvor in Teilen hochgeladene Bilder an einen bestehenden Artikel anhängen (Admin; maximal 20 Bilder, je 45 MiB).
 - **DELETE /api/posts/:id** – Artikel löschen (Admin).
 
 Die Migration `20261130160000_single_product_posts` entfernt die bisherigen Kollektionsfelder: Artikel werden zu einzelnen Beiträgen, der erste behält die bisherige Beitrags-ID. Beiträge ohne Artikel behalten ihren Titel und ihre Beschreibung. Vor einer Migration eine Datenbanksicherung erstellen.

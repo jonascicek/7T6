@@ -3,6 +3,7 @@ import axios from 'axios'
 import api from '../lib/api'
 import DescriptionEditor from './DescriptionEditor'
 import ProductDescription from '../components/ProductDescription'
+import { MAX_IMAGE_SIZE, uploadFileInChunks } from './uploadFileInChunks'
 
 interface Image {
   id: number
@@ -56,11 +57,23 @@ export default function AdminPosts() {
 
   const uploadImages = async () => {
     if (!editing || files.length === 0) return
+    if (files.length > 20) {
+      setStatus('Fehler: Maximal 20 Bilder gleichzeitig hochladen.')
+      return
+    }
+    const oversizedFile = files.find((file) => file.size > MAX_IMAGE_SIZE)
+    if (oversizedFile) {
+      setStatus(`Fehler: ${oversizedFile.name} ist größer als 45 MiB. Bitte das Bild verkleinern.`)
+      return
+    }
     setBusy(true)
     try {
-      const form = new FormData()
-      files.forEach((file) => form.append('files', file))
-      const response = await api.post(`/api/posts/${editing.id}/images`, form)
+      const uploadedFiles: { filename: string; originalname: string }[] = []
+      for (const file of files) {
+        setStatus(`Bild ${file.name} wird hochgeladen...`)
+        uploadedFiles.push(await uploadFileInChunks(file))
+      }
+      const response = await api.post(`/api/posts/${editing.id}/images/chunked`, { uploadedFiles })
       const post: Post = response.data.post
       setPosts((current) => current.map((entry) => entry.id === post.id ? post : entry))
       setEditing((current) => current ? { ...current, images: post.images } : current)
@@ -177,7 +190,7 @@ export default function AdminPosts() {
                       event.currentTarget.value = ''
                     }} className="block w-full mt-2 text-sm text-neutral-600 file:mr-4 file:rounded-xl file:border file:border-neutral-200 file:bg-white file:px-4 file:py-3 file:text-neutral-900 file:cursor-pointer hover:file:border-black" />
                   </label>
-                  <p className="text-xs text-neutral-500">Weitere Bilder werden beim Hochladen sofort hinzugefügt.</p>
+                  <p className="text-xs text-neutral-500">Weitere Bilder werden beim Hochladen sofort hinzugefügt. Maximal 20 Bilder gleichzeitig und 45 MiB pro Bild.</p>
                   {files.length > 0 && (
                     <div className="space-y-2">
                       {files.map((file, index) => (

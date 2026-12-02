@@ -2,31 +2,11 @@ import React, { useState } from 'react'
 import axios from 'axios'
 import api from '../lib/api'
 import DescriptionEditor from './DescriptionEditor'
+import { MAX_IMAGE_SIZE, uploadFileInChunks } from './uploadFileInChunks'
 
 type StatusState = {
   type: 'idle' | 'success' | 'error' | 'info'
   message: string
-}
-
-const uploadFileInChunks = async (file: File) => {
-  const uploadId = `${Date.now()}-${Math.random().toString(36).slice(2)}`
-  const chunkSize = 4 * 1024 * 1024
-  const totalChunks = Math.max(1, Math.ceil(file.size / chunkSize))
-  let uploadedFilename = ''
-
-  for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex += 1) {
-    const form = new FormData()
-    form.append('uploadId', uploadId)
-    form.append('filename', file.name)
-    form.append('chunkIndex', String(chunkIndex))
-    form.append('totalChunks', String(totalChunks))
-    form.append('chunk', file.slice(chunkIndex * chunkSize, (chunkIndex + 1) * chunkSize), file.name)
-    const response = await api.post('/api/uploads/chunk', form)
-    if (chunkIndex === totalChunks - 1) uploadedFilename = response.data?.filename || ''
-  }
-
-  if (!uploadedFilename) throw new Error(`Upload von ${file.name} konnte nicht abgeschlossen werden.`)
-  return { filename: uploadedFilename, originalname: file.name }
 }
 
 export default function AdminForm() {
@@ -58,8 +38,8 @@ export default function AdminForm() {
       setStatus({ type: 'error', message: 'Bitte einen Artikeltyp auswählen.' })
       return
     }
-    if (files.length > 40 || files.some((file) => file.size > 20 * 1024 * 1024)) {
-      setStatus({ type: 'error', message: 'Maximal 40 Bilder und 20 MB pro Bild sind erlaubt.' })
+    if (files.length > 40 || files.some((file) => file.size > MAX_IMAGE_SIZE)) {
+      setStatus({ type: 'error', message: 'Maximal 40 Bilder und 45 MiB pro Bild sind erlaubt.' })
       return
     }
     if (ebayUrl.trim() && !/^https?:\/\//i.test(ebayUrl.trim())) {
@@ -130,7 +110,7 @@ export default function AdminForm() {
           }}
           className="block w-full text-sm text-neutral-600 file:mr-4 file:rounded-xl file:border file:border-neutral-200 file:bg-white file:px-4 file:py-3 file:text-neutral-900 file:cursor-pointer hover:file:border-black"
         />
-        <p className="mt-2 text-xs leading-relaxed text-neutral-500">Mindestens ein Bild, maximal 40 Bilder und 20 MB pro Bild. Das erste Bild erscheint in der Übersicht.</p>
+        <p className="mt-2 text-xs leading-relaxed text-neutral-500">Mindestens ein Bild, maximal 40 Bilder und 45 MiB pro Bild. Das erste Bild erscheint in der Übersicht.</p>
         {files.length > 0 && (
           <div className="mt-3 space-y-2">
             {files.map((file, index) => (

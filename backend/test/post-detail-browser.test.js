@@ -65,6 +65,18 @@ test('product details show a single title and description with its gallery and e
   assert.equal(await firstItem.getByRole('link', { name: /Go to eBay/ }).getAttribute('href'), 'https://www.ebay.de/itm/123')
 
   const preview = firstItem.locator('.line-clamp-3')
+  for (const width of [375, 768, 1024, 1600]) {
+    await page.setViewportSize({ width, height: 900 })
+    const gallery = await firstItem.locator(':scope > div').first().boundingBox()
+    const info = await firstItem.locator(':scope > div').last().boundingBox()
+    assert.ok(gallery && info)
+    if (width < 1024) {
+      assert.ok(info.y >= gallery.y + gallery.height)
+    } else {
+      assert.ok(info.x >= gallery.x + gallery.width)
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true)
+  }
   for (const width of [375, 1200]) {
     await page.setViewportSize({ width, height: 812 })
     const dimensions = await preview.evaluate((element) => {
@@ -155,7 +167,12 @@ test('product details show a single title and description with its gallery and e
 
   await page.route('**/api/admin/me', (route) => route.fulfill({ json: { ok: true } }))
   await page.route('**/api/posts', (route) => route.fulfill({ json: { ok: true, posts: [existingPost] } }))
-  await page.route('**/api/uploads/chunk', (route) => route.fulfill({ json: { ok: true, filename: 'test.png' } }))
+  const chunkSizes = []
+  await page.route('**/api/uploads/chunk', (route) => {
+    chunkSizes.push(route.request().postDataBuffer().length)
+    if (chunkSizes.at(-1) > 4 * 1024 * 1024 + 4096) return route.fulfill({ status: 413 })
+    return route.fulfill({ json: { ok: true, filename: `test-${chunkSizes.length}.png` } })
+  })
   let created
   await page.route('**/api/posts/chunked', (route) => {
     created = route.request().postDataJSON()
@@ -166,6 +183,11 @@ test('product details show a single title and description with its gallery and e
     updated = route.request().postDataJSON()
     return route.fulfill({ json: { ok: true, post: { ...existingPost, ...updated } } })
   })
+  let attachedFiles
+  await page.route('**/api/posts/1/images/chunked', (route) => {
+    attachedFiles = route.request().postDataJSON().uploadedFiles
+    return route.fulfill({ json: { ok: true, post: { ...existingPost, images: attachedFiles.map((file, index) => ({ id: index + 10, url: `/uploads/${file.filename}` })) } } })
+  })
 
   await page.setViewportSize({ width: 375, height: 812 })
   await page.goto(`${frontendUrl}/test-admin/panel`)
@@ -175,6 +197,48 @@ test('product details show a single title and description with its gallery and e
     'product-title', 'product-description', 'product-images', 'product-ebay',
   ])
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true)
+
+  await page.getByRole('button', { name: 'Bearbeiten' }).click()
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true)
+  const editDescription = page.getByLabel('Artikelbeschreibung').last()
+  await editDescription.fill('Aktualisierte Beschreibung')
+  await editDescription.evaluate((element) => { element.focus(); element.setSelectionRange(0, 13) })
+  await page.getByRole('group', { name: 'Beschreibung formatieren' }).last().getByRole('button', { name: 'Fett' }).click()
+  await page.getByLabel('Artikeltyp').last().selectOption('clothing')
+
+  const extraImages = page.getByLabel('Weitere Bilder')
+  await extraImages.evaluate((input) => {
+    const files = new DataTransfer()
+    files.items.add(new File([new Uint8Array(45 * 1024 * 1024 + 1)], 'too-large.png', { type: 'image/png' }))
+    input.files = files.files
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await page.getByRole('button', { name: 'Bilder hochladen' }).click()
+  await page.getByText('Fehler: too-large.png ist größer als 45 MiB. Bitte das Bild verkleinern.').waitFor()
+  assert.equal(chunkSizes.length, 0)
+  await page.getByRole('button', { name: 'too-large.png entfernen' }).click()
+
+  await extraImages.evaluate((input) => {
+    const files = new DataTransfer()
+    for (let index = 0; index < 7; index += 1) {
+      files.items.add(new File([new Uint8Array(18 * 1024 * 1024)], `edit-${index}.png`, { type: 'image/png' }))
+    }
+    files.items.add(new File([new Uint8Array(45 * 1024 * 1024)], 'at-limit.png', { type: 'image/png' }))
+    input.files = files.files
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await page.getByRole('button', { name: 'Bilder hochladen' }).click()
+  await page.getByText('Bilder hinzugefügt.').waitFor({ timeout: 60000 })
+  assert.equal(chunkSizes.length, 47)
+  assert.ok(chunkSizes.every((size) => size <= 4 * 1024 * 1024 + 4096))
+  assert.deepEqual(attachedFiles.map((file) => file.originalname), [...Array.from({ length: 7 }, (_, index) => `edit-${index}.png`), 'at-limit.png'])
+  await page.getByRole('button', { name: 'Speichern' }).click()
+  await page.getByText('Artikel aktualisiert.').waitFor()
+  assert.equal(updated.title, 'Hoodie')
+  assert.equal(updated.description, '**Aktualisierte** Beschreibung')
+  assert.equal(updated.productType, 'clothing')
+  assert.equal('items' in updated, false)
+
   await page.getByLabel('Artikeltitel').first().fill('Neuer Hoodie')
   const createDescription = page.getByLabel('Artikelbeschreibung').first()
   await createDescription.fill('Passform: Slim-Fit\nBaumwolle\nPflegeleicht')
@@ -207,17 +271,4 @@ test('product details show a single title and description with its gallery and e
   assert.equal(created.uploadedFiles.length, 1)
   assert.equal('articles' in created, false)
 
-  await page.getByRole('button', { name: 'Bearbeiten' }).click()
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true)
-  const editDescription = page.getByLabel('Artikelbeschreibung').last()
-  await editDescription.fill('Aktualisierte Beschreibung')
-  await editDescription.evaluate((element) => { element.focus(); element.setSelectionRange(0, 13) })
-  await page.getByRole('group', { name: 'Beschreibung formatieren' }).last().getByRole('button', { name: 'Fett' }).click()
-  await page.getByLabel('Artikeltyp').last().selectOption('clothing')
-  await page.getByRole('button', { name: 'Speichern' }).click()
-  await page.getByText('Artikel aktualisiert.').waitFor()
-  assert.equal(updated.title, 'Hoodie')
-  assert.equal(updated.description, '**Aktualisierte** Beschreibung')
-  assert.equal(updated.productType, 'clothing')
-  assert.equal('items' in updated, false)
 })

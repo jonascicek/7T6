@@ -1,7 +1,7 @@
 import express from 'express'
 import cors from 'cors'
 import dotenv from 'dotenv'
-import { uploadMiddleware, validateUploadedFile } from './upload'
+import { MAX_IMAGE_SIZE, uploadMiddleware, validateUploadedFile } from './upload'
 import { logger } from './logger'
 import path from 'path'
 import fs from 'fs'
@@ -102,6 +102,7 @@ app.use(
     max: 300,
     standardHeaders: true,
     legacyHeaders: false,
+    skip: (req) => req.method === 'POST' && req.path === '/api/uploads/chunk',
   })
 )
 
@@ -112,6 +113,7 @@ app.use(
     max: 80,
     standardHeaders: true,
     legacyHeaders: false,
+    skip: (req) => req.method === 'POST' && req.path === '/uploads/chunk',
   })
 )
 
@@ -126,7 +128,7 @@ const uploadLimiter = rateLimit({
 
 const chunkUploadLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 300,
+  max: 600,
   standardHeaders: true,
   legacyHeaders: false,
   message: 'Too many upload chunks, please try again later',
@@ -421,6 +423,31 @@ const getChunkFilename = (uploadId: string, originalFilename: string) => {
   return `${uploadId}-${base}${ext}`
 }
 
+const validateChunkedFiles = async (uploadedFiles: unknown, limit: number) => {
+  if (!Array.isArray(uploadedFiles) || uploadedFiles.length === 0 || uploadedFiles.length > limit) {
+    return { error: `Bitte 1 bis ${limit} Bilder hochladen` }
+  }
+
+  const filenames: string[] = []
+  for (const uploaded of uploadedFiles) {
+    const filename = typeof uploaded?.filename === 'string' ? path.basename(uploaded.filename) : ''
+    const originalname = typeof uploaded?.originalname === 'string' ? path.basename(uploaded.originalname) : filename
+    const filepath = path.join(__dirname, '..', 'uploads', filename)
+    if (!filename || filename !== uploaded?.filename || !fs.existsSync(filepath)) {
+      return { error: 'Ungueltige Upload-Datei' }
+    }
+    if (fs.statSync(filepath).size > MAX_IMAGE_SIZE) {
+      return { error: `${originalname}: Datei zu gross (max. 45 MiB pro Bild)` }
+    }
+    const validation = await validateUploadedFile(filepath, originalname)
+    if (!validation.valid) {
+      return { error: validation.error || 'Ungueltige Datei' }
+    }
+    filenames.push(filename)
+  }
+  return { filenames }
+}
+
 // Upload one small part so an upstream request-size limit cannot reject the collection.
 app.post('/api/uploads/chunk', validateOriginHeader, chunkUploadLimiter, requireAdminAuth, chunkUpload.single('chunk'), async (req, res) => {
   try {
@@ -444,6 +471,11 @@ app.post('/api/uploads/chunk', validateOriginHeader, chunkUploadLimiter, require
     }
 
     const chunkPath = path.join(chunkDirectory, `${uploadId}.part`)
+    const previousSize = chunkIndex === 0 || !fs.existsSync(chunkPath) ? 0 : fs.statSync(chunkPath).size
+    if (previousSize + file.size > MAX_IMAGE_SIZE) {
+      fs.rmSync(chunkPath, { force: true })
+      return res.status(413).json({ ok: false, error: 'Datei zu gross (max. 45 MiB pro Bild)' })
+    }
     if (chunkIndex === 0) {
       fs.writeFileSync(chunkPath, file.buffer)
     } else {
@@ -474,29 +506,17 @@ app.post('/api/uploads/chunk', validateOriginHeader, chunkUploadLimiter, require
 
 // Finalize a product after all images have arrived in separate chunks.
 app.post('/api/posts/chunked', validateOriginHeader, uploadLimiter, requireAdminAuth, async (req, res) => {
-  const uploadedFiles = Array.isArray(req.body.uploadedFiles) ? req.body.uploadedFiles : []
-
   try {
     const validated = validatePostPayload(req.body.title, req.body.description)
     const ebayUrl = normalizeOptionalHttpUrl(req.body.ebayUrl)
     if ('error' in validated || !isProductType(req.body.productType) || (normalizeText(req.body.ebayUrl) && !ebayUrl) ||
-      typeof req.body.articles !== 'undefined' || uploadedFiles.length === 0 || uploadedFiles.length > 40) {
+      typeof req.body.articles !== 'undefined') {
       return res.status(400).json({ ok: false, error: 'Ungueltiger Artikel oder Bilder' })
     }
 
-    const filenames: string[] = []
-    for (const uploaded of uploadedFiles) {
-      const filename = typeof uploaded?.filename === 'string' ? path.basename(uploaded.filename) : ''
-      const originalname = typeof uploaded?.originalname === 'string' ? path.basename(uploaded.originalname) : filename
-      const filepath = path.join(__dirname, '..', 'uploads', filename)
-      if (!filename || filename !== uploaded?.filename || !fs.existsSync(filepath)) {
-        return res.status(400).json({ ok: false, error: 'Ungueltige Upload-Datei' })
-      }
-      const validation = await validateUploadedFile(filepath, originalname)
-      if (!validation.valid) {
-        return res.status(400).json({ ok: false, error: validation.error || 'Ungueltige Datei' })
-      }
-      filenames.push(filename)
+    const files = await validateChunkedFiles(req.body.uploadedFiles, 40)
+    if ('error' in files) {
+      return res.status(400).json({ ok: false, error: files.error })
     }
 
     const post = await prisma.post.create({
@@ -505,7 +525,7 @@ app.post('/api/posts/chunked', validateOriginHeader, uploadLimiter, requireAdmin
         description: validated.description,
         productType: req.body.productType,
         ebayUrl,
-        images: { create: filenames.map((filename) => ({ url: `/uploads/${filename}` })) },
+        images: { create: files.filenames.map((filename) => ({ url: `/uploads/${filename}` })) },
       },
       include: postInclude,
     })
@@ -514,6 +534,30 @@ app.post('/api/posts/chunked', validateOriginHeader, uploadLimiter, requireAdmin
   } catch (err) {
     logger.error('Chunked post creation failed', err instanceof Error ? err : { message: String(err) })
     return res.status(500).json({ ok: false, error: 'post creation failed' })
+  }
+})
+
+// Attach chunked uploads to an existing product in one database operation.
+app.post('/api/posts/:id/images/chunked', validateOriginHeader, uploadLimiter, requireAdminAuth, async (req, res) => {
+  try {
+    const id = parsePostId(req.params.id)
+    if (!id) return res.status(400).json({ ok: false, error: 'invalid post id' })
+
+    const files = await validateChunkedFiles(req.body.uploadedFiles, 20)
+    if ('error' in files) return res.status(400).json({ ok: false, error: files.error })
+
+    const post = await prisma.post.update({
+      where: { id },
+      data: { images: { create: files.filenames.map((filename) => ({ url: `/uploads/${filename}` })) } },
+      include: postInclude,
+    })
+    return res.json({ ok: true, post })
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') {
+      return res.status(404).json({ ok: false, error: 'post not found' })
+    }
+    logger.error('Chunked image upload failed', err instanceof Error ? err : { message: String(err) })
+    return res.status(500).json({ ok: false, error: 'image upload failed' })
   }
 })
 
@@ -828,7 +872,7 @@ app.use((err: unknown, _req: express.Request, res: express.Response, next: expre
       if (_req.path.endsWith('/uploads/chunk')) {
         return res.status(400).json({ ok: false, error: 'Upload-Chunk zu gross (max. 8MB)' })
       }
-      return res.status(400).json({ ok: false, error: 'Datei zu gross (max 20MB pro Bild)' })
+      return res.status(400).json({ ok: false, error: 'Datei zu gross (max. 45 MiB pro Bild)' })
     }
 
     return res.status(400).json({ ok: false, error: 'ungueltiger Upload' })
