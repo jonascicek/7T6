@@ -194,6 +194,9 @@ const validatePostPayload = (rawTitle: unknown, rawDescription: unknown) => {
   return { title, description }
 }
 
+const isProductType = (value: unknown): value is 'clothing' | 'watch' =>
+  value === 'clothing' || value === 'watch'
+
 const normalizeOptionalHttpUrl = (value: unknown) => {
   const raw = normalizeText(value)
   if (!raw) return null
@@ -469,7 +472,7 @@ app.post('/api/posts/chunked', validateOriginHeader, uploadLimiter, requireAdmin
   try {
     const validated = validatePostPayload(req.body.title, req.body.description)
     const ebayUrl = normalizeOptionalHttpUrl(req.body.ebayUrl)
-    if ('error' in validated || (normalizeText(req.body.ebayUrl) && !ebayUrl) ||
+    if ('error' in validated || !isProductType(req.body.productType) || (normalizeText(req.body.ebayUrl) && !ebayUrl) ||
       typeof req.body.articles !== 'undefined' || uploadedFiles.length === 0 || uploadedFiles.length > 40) {
       return res.status(400).json({ ok: false, error: 'Ungueltiger Artikel oder Bilder' })
     }
@@ -493,6 +496,7 @@ app.post('/api/posts/chunked', validateOriginHeader, uploadLimiter, requireAdmin
       data: {
         title: validated.title,
         description: validated.description,
+        productType: req.body.productType,
         ebayUrl,
         images: { create: filenames.map((filename) => ({ url: `/uploads/${filename}` })) },
       },
@@ -532,7 +536,7 @@ app.post('/api/posts', validateOriginHeader, uploadLimiter, requireAdminAuth, up
     const validated = validatePostPayload(req.body.title, req.body.description)
     const ebayUrl = normalizeOptionalHttpUrl(req.body.ebayUrl)
 
-    if ('error' in validated || (normalizeText(req.body.ebayUrl) && !ebayUrl) || typeof req.body.articles !== 'undefined') {
+    if ('error' in validated || !isProductType(req.body.productType) || (normalizeText(req.body.ebayUrl) && !ebayUrl) || typeof req.body.articles !== 'undefined') {
       // Cleanup all files on validation error
       for (const file of files) {
         try {
@@ -553,6 +557,7 @@ app.post('/api/posts', validateOriginHeader, uploadLimiter, requireAdminAuth, up
       data: {
         title: validated.title,
         description: validated.description,
+        productType: req.body.productType,
         ebayUrl,
         images: {
           create: files.map((f) => ({
@@ -727,13 +732,14 @@ app.put('/api/posts/:id', validateOriginHeader, requireAdminAuth, async (req, re
     }
 
     const ebayUrl = normalizeOptionalHttpUrl(req.body.ebayUrl)
-    if ((normalizeText(req.body.ebayUrl) && !ebayUrl) || typeof req.body.items !== 'undefined') {
+    if ((req.body.productType !== undefined && req.body.productType !== null && !isProductType(req.body.productType)) ||
+      (normalizeText(req.body.ebayUrl) && !ebayUrl) || typeof req.body.items !== 'undefined') {
       return res.status(400).json({ ok: false, error: 'invalid product payload' })
     }
 
     const post = await prisma.post.update({
       where: { id },
-      data: { title: validated.title, description: validated.description, ebayUrl },
+      data: { title: validated.title, description: validated.description, ebayUrl, productType: req.body.productType },
       include: postInclude,
     })
 

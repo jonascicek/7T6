@@ -65,6 +65,7 @@ test('smoke flow: admin login, create post with image, retrieve post', async (t)
     const form = new FormData()
     form.append('title', 'Smoke Test Article')
     form.append('description', 'Created by smoke test\nSecond paragraph')
+    form.append('productType', 'clothing')
     form.append('ebayUrl', 'https://www.ebay.de/itm/123')
     form.append('files', new Blob([fs.readFileSync(imagePath)], { type: 'image/png' }), 'smoke-image.png')
 
@@ -89,17 +90,26 @@ test('smoke flow: admin login, create post with image, retrieve post', async (t)
     assert.equal(getBody.post?.title, 'Smoke Test Article')
     assert.equal(getBody.post?.description, 'Created by smoke test\nSecond paragraph')
     assert.equal(getBody.post?.ebayUrl, 'https://www.ebay.de/itm/123')
+    assert.equal(getBody.post?.productType, 'clothing')
     assert.equal(getBody.post?.images?.length, 1)
 
     const updateResponse = await fetch(`${baseUrl}/api/posts/${postId}`, {
       method: 'PUT',
       headers: { origin: 'http://localhost:5173', cookie: cookieHeader, 'content-type': 'application/json' },
-      body: JSON.stringify({ title: 'Smoke Test Updated', description: 'Neue Beschreibung', ebayUrl: 'https://www.ebay.de/itm/456' }),
+      body: JSON.stringify({ title: 'Smoke Test Updated', description: 'Neue Beschreibung', ebayUrl: 'https://www.ebay.de/itm/456', productType: 'watch' }),
     })
     assert.equal(updateResponse.status, 200)
     const updated = await updateResponse.json()
     assert.equal(updated.post.title, 'Smoke Test Updated')
     assert.equal(updated.post.ebayUrl, 'https://www.ebay.de/itm/456')
+    assert.equal(updated.post.productType, 'watch')
+
+    const invalidUpdate = await fetch(`${baseUrl}/api/posts/${postId}`, {
+      method: 'PUT',
+      headers: { origin: 'http://localhost:5173', cookie: cookieHeader, 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'Smoke Test Updated', description: 'Neue Beschreibung', productType: 'other' }),
+    })
+    assert.equal(invalidUpdate.status, 400)
 
     const imageForm = new FormData()
     imageForm.append('files', new Blob([pngBuffer], { type: 'image/png' }), 'second-image.png')
@@ -131,7 +141,7 @@ test('smoke flow: admin login, create post with image, retrieve post', async (t)
       method: 'POST',
       headers: { origin: 'http://localhost:5173', cookie: cookieHeader, 'content-type': 'application/json' },
       body: JSON.stringify({
-        title: 'Smoke Test Chunk', description: 'Artikelbeschreibung', ebayUrl: 'https://www.ebay.de/itm/789',
+        title: 'Smoke Test Chunk', description: 'Artikelbeschreibung', ebayUrl: 'https://www.ebay.de/itm/789', productType: 'watch',
         uploadedFiles: [{ filename: uploaded.filename, originalname: 'smoke-chunk.png' }],
       }),
     })
@@ -140,6 +150,7 @@ test('smoke flow: admin login, create post with image, retrieve post', async (t)
     chunkPostId = chunkBody.post.id
     assert.equal(chunkBody.post.title, 'Smoke Test Chunk')
     assert.equal(chunkBody.post.ebayUrl, 'https://www.ebay.de/itm/789')
+    assert.equal(chunkBody.post.productType, 'watch')
     assert.equal(chunkBody.post.images.length, 1)
   } finally {
     for (const id of [postId, chunkPostId]) {

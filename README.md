@@ -21,7 +21,7 @@ Ein Fashion-Blog mit einem Artikel pro Beitrag, Bildergalerie, Admin-Panel und e
 ### Core Features
 
 1. **Artikelbeiträge**
-   - Ein Beitrag enthält einen Artikeltitel, eine Beschreibung, Bilder und optional einen eBay-Link.
+   - Ein Beitrag enthält einen Artikeltitel, eine Beschreibung, einen Artikeltyp, Bilder und optional einen eBay-Link.
    - Bestehende Beiträge mit mehreren Artikeln werden durch die Migration in einzelne Beiträge aufgeteilt.
 
 2. **Image Gallery**
@@ -33,7 +33,7 @@ Ein Fashion-Blog mit einem Artikel pro Beitrag, Bildergalerie, Admin-Panel und e
    - Validierende URL-Eingabe im Admin-Panel
    - „Go to eBay“ öffnet das hinterlegte Angebot des Artikels in einem neuen Tab
    - Ohne hinterlegte URL wird statt des Buttons ein Hinweis angezeigt
-   - Größen auf der Detailseite dienen nur zur Orientierung und werden nicht an eBay übertragen
+   - Größen werden nur für Kleidung angezeigt, dienen zur Orientierung und werden nicht an eBay übertragen
    - Die Artikelbeschreibung erscheint als Vorschau und vollständig unter „Details“
 
 4. **Konsistentes Layout**
@@ -45,7 +45,7 @@ Ein Fashion-Blog mit einem Artikel pro Beitrag, Bildergalerie, Admin-Panel und e
    - Secure Login mit bcryptjs + JWT (httpOnly cookies)
    - Artikelbeiträge erstellen, bearbeiten und löschen
    - Batch-Image-Upload (bis 40 Dateien pro Post)
-   - Ein Formular für Titel, Beschreibung, Bilder und eBay-Link
+   - Ein Formular für Titel, Beschreibung, Artikeltyp, Bilder und eBay-Link
 
 ---
 
@@ -467,6 +467,7 @@ Post {
   id: Int (PK)
   title: String
   description: String
+  productType: String?      // clothing, watch oder nicht zugeordnet
   ebayUrl: String?           // optional
   images: Image[]
   createdAt: DateTime
@@ -500,13 +501,15 @@ Image {
 ### Artikel
 - **GET /api/posts** – `{ ok, posts }` mit Bildern.
 - **GET /api/posts/:id** – `{ ok, post }` für einen Artikel.
-- **POST /api/posts** – multipart mit `title`, `description`, optional `ebayUrl` und mindestens einem `files`-Bild (Admin).
-- **POST /api/uploads/chunk** und **POST /api/posts/chunked** – Upload in Teilen; letzterer erwartet `title`, `description`, optional `ebayUrl` und `uploadedFiles` (Admin).
-- **PUT /api/posts/:id** – JSON mit `title`, `description` und `ebayUrl` (Admin).
+- **POST /api/posts** – multipart mit `title`, `description`, `productType` (`clothing` oder `watch`), optional `ebayUrl` und mindestens einem `files`-Bild (Admin).
+- **POST /api/uploads/chunk** und **POST /api/posts/chunked** – Upload in Teilen; letzterer erwartet `title`, `description`, `productType`, optional `ebayUrl` und `uploadedFiles` (Admin).
+- **PUT /api/posts/:id** – JSON mit `title`, `description`, `ebayUrl` und optional `productType` (Admin). `null` entfernt die Zuordnung.
 - **POST /api/posts/:id/images** und **DELETE /api/posts/:id/images/:imageId** – Bilder hinzufügen bzw. entfernen (Admin).
 - **DELETE /api/posts/:id** – Artikel löschen (Admin).
 
 Die Migration `20261130160000_single_product_posts` entfernt die bisherigen Kollektionsfelder: Artikel werden zu einzelnen Beiträgen, der erste behält die bisherige Beitrags-ID. Beiträge ohne Artikel behalten ihren Titel und ihre Beschreibung. Vor einer Migration eine Datenbanksicherung erstellen.
+
+Die Migration `20261202110000_add_product_type` lässt bestehende Artikel zunächst ohne Artikeltyp. Ordne sie im Admin-Bereich als Kleidung oder Uhr zu. Die Größenauswahl wird nur für Kleidung angezeigt.
 
 ---
 
@@ -602,10 +605,10 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 ### Workflow 1: Neuen Artikel erstellen
 1. Admin Login
-2. Artikeltitel, Beschreibung und optional eBay-Link eingeben.
+2. Artikeltitel, Beschreibung, Artikeltyp und optional eBay-Link eingeben.
 3. Bilder auswählen und in die gewünschte Reihenfolge bringen.
 4. Veröffentlichen; jeder weitere Artikel erhält einen eigenen Beitrag.
-5. Unter „Bestehende Artikel“ lassen sich Titel, Beschreibung, Bilder und eBay-Link bearbeiten. Neu hochgeladene Bilder werden sofort hinzugefügt; markierte Bilder werden beim Speichern entfernt.
+5. Unter „Bestehende Artikel“ lassen sich Titel, Beschreibung, Artikeltyp, Bilder und eBay-Link bearbeiten. Neu hochgeladene Bilder werden sofort hinzugefügt; markierte Bilder werden beim Speichern entfernt.
 
 ### Workflow 2: Einzelne Artikel-Images hochladen
 1. Admin Form: Bilder für den Artikel auswählen

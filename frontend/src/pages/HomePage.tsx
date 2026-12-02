@@ -37,7 +37,8 @@ export default function HomePage() {
       })
   }, [])
 
-  const visiblePosts = isBlogArchive ? posts : posts.slice(0, 3)
+  const visiblePosts = isBlogArchive ? posts : posts.slice(0, 8)
+  const gridClass = `grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 gap-y-8 md:gap-x-5 md:gap-y-12 ${isBlogArchive ? 'mx-auto max-w-[1000px]' : ''}`
 
   return (
     <PageLayout withFooter containerClassName="bg-white text-black">
@@ -55,7 +56,7 @@ export default function HomePage() {
             </button>
           </div>
         ) : loading ? (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 gap-y-8 md:gap-x-5 md:gap-y-12">
+          <div className={gridClass}>
             {Array.from({ length: 8 }).map((_, index) => (
               <div key={index} className="animate-pulse">
                 <div className="aspect-[4/5] bg-neutral-100" />
@@ -68,7 +69,7 @@ export default function HomePage() {
             Noch keine Posts verfügbar.
           </div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 gap-y-8 md:gap-x-5 md:gap-y-12">
+          <div className={gridClass}>
             {visiblePosts.map((post) => {
               const image = post.images[0]
 
@@ -108,7 +109,7 @@ export default function HomePage() {
           </div>
         )}
 
-        {!isBlogArchive && posts.length > 3 && !loading && !error ? (
+        {!isBlogArchive && posts.length > 8 && !loading && !error ? (
           <div className="pt-14 text-center">
             <Link
               to="/blog"

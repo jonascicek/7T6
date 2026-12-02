@@ -65,6 +65,7 @@ test('smoke flow: admin login, create post with image, retrieve post', async (t)
     const form = new FormData()
     form.append('title', 'Smoke Test Article')
     form.append('description', 'Created by smoke test')
+    form.append('productType', 'clothing')
     form.append('files', new Blob([fs.readFileSync(imagePath)], { type: 'image/png' }), 'smoke-image.png')
     form.append('ebayUrl', 'https://www.ebay.de/itm/123')
 
@@ -85,6 +86,7 @@ test('smoke flow: admin login, create post with image, retrieve post', async (t)
     const sameOriginForm = new FormData()
     sameOriginForm.append('title', 'Same Origin Upload Test')
     sameOriginForm.append('description', 'Created without Origin header on same-origin request')
+    sameOriginForm.append('productType', 'watch')
     sameOriginForm.append(
       'files',
       new Blob([fs.readFileSync(imagePath)], { type: 'image/png' }),

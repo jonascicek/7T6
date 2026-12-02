@@ -11,6 +11,7 @@ interface Post {
   id: number
   title: string
   description: string
+  productType: 'clothing' | 'watch' | null
   ebayUrl: string | null
   images: Image[]
   createdAt: string
@@ -85,6 +86,7 @@ export default function AdminPosts() {
       const response = await api.put(`/api/posts/${editing.id}`, {
         title: editing.title,
         description: editing.description,
+        productType: editing.productType,
         ebayUrl: editing.ebayUrl || '',
       })
       updatePost(response.data.post)
@@ -135,6 +137,18 @@ export default function AdminPosts() {
                   </label>
                   <label className="block text-sm font-medium text-neutral-900">Artikelbeschreibung
                     <textarea value={editing.description} onChange={(event) => setEditing({ ...editing, description: event.target.value })} maxLength={4000} rows={6} className={`${fieldClass} mt-2`} />
+                  </label>
+                  <label className="block text-sm font-medium text-neutral-900">Artikeltyp
+                    <select value={editing.productType || ''} onChange={(event) => {
+                      const value = event.target.value
+                      if (value === 'clothing' || value === 'watch' || value === '') {
+                        setEditing({ ...editing, productType: value || null })
+                      }
+                    }} className={`${fieldClass} mt-2`}>
+                      <option value="">Nicht zugeordnet</option>
+                      <option value="clothing">Kleidung</option>
+                      <option value="watch">Uhr</option>
+                    </select>
                   </label>
                   <div>
                     <p className="text-sm font-medium text-neutral-900">Bilder</p>
@@ -193,6 +207,7 @@ export default function AdminPosts() {
                     {post.images[0] && <img src={post.images[0].url} alt="" className="h-20 w-20 shrink-0 rounded-xl bg-neutral-50 object-contain" />}
                     <div className="min-w-0">
                       <h3 className="text-lg font-medium text-neutral-900">{post.title}</h3>
+                      <p className="mt-2 text-xs text-neutral-500">Artikeltyp: {post.productType === 'clothing' ? 'Kleidung' : post.productType === 'watch' ? 'Uhr' : 'Nicht zugeordnet'}</p>
                       <p className="mt-2 line-clamp-3 whitespace-pre-line text-sm text-neutral-600">{post.description}</p>
                       <p className="mt-2 text-xs text-neutral-500">{post.images.length} {post.images.length === 1 ? 'Bild' : 'Bilder'}</p>
                     </div>

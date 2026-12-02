@@ -12,6 +12,7 @@ interface Post {
   id: number
   title: string
   description: string
+  productType: 'clothing' | 'watch' | null
   ebayUrl?: string | null
   images: Image[]
 }
@@ -74,7 +75,7 @@ function ProductInfo({ item }: { item: Post }) {
         {item.description}
       </p>
 
-      <div className="mt-7" role="group" aria-label={`Größe für ${item.title}`}>
+      {item.productType === 'clothing' && <div className="mt-7" role="group" aria-label={`Größe für ${item.title}`}>
         <p className="text-sm uppercase tracking-wide">
           Size {selectedSize && <span className="text-neutral-500">[ {selectedSize} ]</span>}
         </p>
@@ -98,7 +99,7 @@ function ProductInfo({ item }: { item: Post }) {
         <p className="mt-3 text-xs leading-relaxed text-neutral-500">
           Größe und Verfügbarkeit bitte auf eBay auswählen bzw. prüfen. Die Auswahl wird nicht übertragen.
         </p>
-      </div>
+      </div>}
 
       <details className="group mt-7 border-t border-neutral-200">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-5 text-sm [&::-webkit-details-marker]:hidden">

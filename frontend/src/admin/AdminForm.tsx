@@ -31,6 +31,7 @@ const uploadFileInChunks = async (file: File) => {
 export default function AdminForm() {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
+  const [productType, setProductType] = useState('')
   const [ebayUrl, setEbayUrl] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [status, setStatus] = useState<StatusState>({ type: 'idle', message: '' })
@@ -50,6 +51,10 @@ export default function AdminForm() {
     event.preventDefault()
     if (!title.trim() || !description.trim() || files.length === 0) {
       setStatus({ type: 'error', message: 'Bitte Titel, Beschreibung und mindestens ein Bild angeben.' })
+      return
+    }
+    if (!productType) {
+      setStatus({ type: 'error', message: 'Bitte einen Artikeltyp auswählen.' })
       return
     }
     if (files.length > 40 || files.some((file) => file.size > 20 * 1024 * 1024)) {
@@ -72,12 +77,14 @@ export default function AdminForm() {
       await api.post('/api/posts/chunked', {
         title: title.trim(),
         description: description.trim(),
+        productType,
         ebayUrl: ebayUrl.trim(),
         uploadedFiles,
       })
       setStatus({ type: 'success', message: 'Artikel erfolgreich veröffentlicht.' })
       setTitle('')
       setDescription('')
+      setProductType('')
       setEbayUrl('')
       setFiles([])
       window.setTimeout(() => window.location.reload(), 1200)
@@ -103,6 +110,14 @@ export default function AdminForm() {
         <label htmlFor="product-description" className="block text-sm font-medium text-neutral-900 mb-2">Artikelbeschreibung</label>
         <textarea id="product-description" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={4000} rows={6} placeholder="Beschreibe deinen Artikel..." className={`${fieldClass} resize-y`} aria-describedby="description-help" />
         <p id="description-help" className="mt-2 text-xs leading-relaxed text-neutral-500">Eine Vorschau erscheint auf der Artikelseite; unter „Details“ steht der vollständige Text.</p>
+      </div>
+      <div>
+        <label htmlFor="product-type" className="block text-sm font-medium text-neutral-900 mb-2">Artikeltyp</label>
+        <select id="product-type" value={productType} onChange={(event) => setProductType(event.target.value)} required className={fieldClass}>
+          <option value="">Bitte auswählen</option>
+          <option value="clothing">Kleidung</option>
+          <option value="watch">Uhr</option>
+        </select>
       </div>
       <div>
         <label htmlFor="product-images" className="block text-sm font-medium text-neutral-900 mb-2">Bilder</label>

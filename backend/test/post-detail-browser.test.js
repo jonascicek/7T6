@@ -42,10 +42,10 @@ test('product details show a single title and description with its gallery and e
 
   await page.route('**/api/posts/*', async (route) => {
     const id = route.request().url().split('/').pop()
-    const post = id === '2'
-      ? { id: 2, title: 'Alter Beitrag', description: 'Beschreibung', images: [], ebayUrl: null }
+    const post = id === '2' || id === '3'
+      ? { id: Number(id), title: 'Alter Beitrag', description: 'Beschreibung', images: [], ebayUrl: null, productType: id === '2' ? 'watch' : null }
       : {
-          id: 1, title: 'Hoodie', description,
+          id: 1, title: 'Hoodie', description, productType: 'clothing',
           ebayUrl: 'https://www.ebay.de/itm/123', images: [
             { id: 1, url: '/front.png' }, { id: 2, url: '/back.png' },
           ],
@@ -104,8 +104,25 @@ test('product details show a single title and description with its gallery and e
   assert.equal(await page.getByRole('link', { name: /Go to eBay/ }).count(), 0)
   assert.equal(await page.getByText('Für diesen Artikel ist kein eBay-Angebot hinterlegt.').count(), 1)
   assert.equal(await page.getByText('Kein Bild verfügbar.').count(), 1)
+  assert.equal(await page.getByRole('group', { name: /Größe für/ }).count(), 0)
+  await page.goto(`${frontendUrl}/post/3`)
+  await page.getByRole('heading', { name: 'Alter Beitrag', level: 1 }).waitFor()
+  assert.equal(await page.getByRole('group', { name: /Größe für/ }).count(), 0)
 
-  const existingPost = { id: 1, title: 'Hoodie', description: 'Beschreibung', ebayUrl: null, images: [], createdAt: '2026-01-01T00:00:00Z' }
+  const existingPost = { id: 1, title: 'Hoodie', description: 'Beschreibung', productType: null, ebayUrl: null, images: [], createdAt: '2026-01-01T00:00:00Z' }
+  const archive = Array.from({ length: 9 }, (_, index) => ({ ...existingPost, id: index + 1, title: `Artikel ${index + 1}` }))
+  await page.route('**/api/posts', (route) => route.fulfill({ json: { ok: true, posts: archive } }))
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.goto(frontendUrl)
+  await page.getByRole('link', { name: 'Beitrag ansehen: Artikel 1' }).waitFor()
+  assert.equal(await page.getByRole('link', { name: /Beitrag ansehen:/ }).count(), 8)
+  assert.equal(await page.getByRole('link', { name: 'ALLE BEITRÄGE' }).count(), 1)
+  await page.goto(`${frontendUrl}/blog`)
+  await page.getByRole('link', { name: 'Beitrag ansehen: Artikel 9' }).waitFor()
+  assert.equal(await page.getByRole('link', { name: /Beitrag ansehen:/ }).count(), 9)
+  const gridWidth = await page.getByRole('link', { name: 'Beitrag ansehen: Artikel 1' }).evaluate((element) => element.parentElement.getBoundingClientRect().width)
+  assert.ok(gridWidth <= 1000)
+
   await page.route('**/api/admin/me', (route) => route.fulfill({ json: { ok: true } }))
   await page.route('**/api/posts', (route) => route.fulfill({ json: { ok: true, posts: [existingPost] } }))
   await page.route('**/api/uploads/chunk', (route) => route.fulfill({ json: { ok: true, filename: 'test.png' } }))
@@ -130,6 +147,7 @@ test('product details show a single title and description with its gallery and e
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true)
   await page.getByLabel('Artikeltitel').first().fill('Neuer Hoodie')
   await page.getByLabel('Artikelbeschreibung').first().fill('Ein neuer Artikel')
+  await page.getByLabel('Artikeltyp').first().selectOption('watch')
   await page.getByLabel('eBay-Link (optional)').first().fill('https://www.ebay.de/itm/123')
   await page.getByLabel('Bilder', { exact: true }).setInputFiles({
     name: 'test.png', mimeType: 'image/png', buffer: Buffer.from('image'),
@@ -140,6 +158,7 @@ test('product details show a single title and description with its gallery and e
   })
   assert.equal(created.title, 'Neuer Hoodie')
   assert.equal(created.description, 'Ein neuer Artikel')
+  assert.equal(created.productType, 'watch')
   assert.equal(created.ebayUrl, 'https://www.ebay.de/itm/123')
   assert.equal(created.uploadedFiles.length, 1)
   assert.equal('articles' in created, false)
@@ -147,9 +166,11 @@ test('product details show a single title and description with its gallery and e
   await page.getByRole('button', { name: 'Bearbeiten' }).click()
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true)
   await page.getByLabel('Artikelbeschreibung').last().fill('Aktualisierte Beschreibung')
+  await page.getByLabel('Artikeltyp').last().selectOption('clothing')
   await page.getByRole('button', { name: 'Speichern' }).click()
   await page.getByText('Artikel aktualisiert.').waitFor()
   assert.equal(updated.title, 'Hoodie')
   assert.equal(updated.description, 'Aktualisierte Beschreibung')
+  assert.equal(updated.productType, 'clothing')
   assert.equal('items' in updated, false)
 })
