@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import axios from 'axios'
 import api from '../lib/api'
+import DescriptionEditor from './DescriptionEditor'
+import ProductDescription from '../components/ProductDescription'
 
 interface Image {
   id: number
@@ -135,9 +137,7 @@ export default function AdminPosts() {
                   <label className="block text-sm font-medium text-neutral-900">Artikeltitel
                     <input value={editing.title} onChange={(event) => setEditing({ ...editing, title: event.target.value })} maxLength={140} className={`${fieldClass} mt-2`} />
                   </label>
-                  <label className="block text-sm font-medium text-neutral-900">Artikelbeschreibung
-                    <textarea value={editing.description} onChange={(event) => setEditing({ ...editing, description: event.target.value })} maxLength={4000} rows={6} className={`${fieldClass} mt-2`} />
-                  </label>
+                  <DescriptionEditor id={`edit-description-${editing.id}`} value={editing.description} onChange={(description) => setEditing({ ...editing, description })} />
                   <label className="block text-sm font-medium text-neutral-900">Artikeltyp
                     <select value={editing.productType || ''} onChange={(event) => {
                       const value = event.target.value
@@ -208,7 +208,7 @@ export default function AdminPosts() {
                     <div className="min-w-0">
                       <h3 className="text-lg font-medium text-neutral-900">{post.title}</h3>
                       <p className="mt-2 text-xs text-neutral-500">Artikeltyp: {post.productType === 'clothing' ? 'Kleidung' : post.productType === 'watch' ? 'Uhr' : 'Nicht zugeordnet'}</p>
-                      <p className="mt-2 line-clamp-3 whitespace-pre-line text-sm text-neutral-600">{post.description}</p>
+                      <ProductDescription text={post.description} className="mt-2 line-clamp-3 text-sm text-neutral-600" />
                       <p className="mt-2 text-xs text-neutral-500">{post.images.length} {post.images.length === 1 ? 'Bild' : 'Bilder'}</p>
                     </div>
                   </div>

@@ -1,10 +1,10 @@
 # ── Stage 1: Build ──────────────────────────────────────────────
-FROM node:22-alpine AS builder
+FROM node:24-alpine AS builder
 
 WORKDIR /app
 
 COPY package*.json ./
-RUN npm ci
+RUN npm install -g npm@12.2.3 && npm ci
 
 COPY . .
 RUN npm run build

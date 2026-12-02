@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import PageLayout from '../components/PageLayout'
 import api from '../lib/api'
 import { Link, useLocation } from '../lib/router'
+import ProductDescription from '../components/ProductDescription'
 
 interface Image {
   id: number
@@ -71,9 +72,7 @@ function ProductInfo({ item }: { item: Post }) {
       <h1 className="text-xl font-semibold uppercase tracking-wide md:text-2xl">
         {item.title}
       </h1>
-      <p className="mt-4 line-clamp-3 whitespace-pre-line text-sm leading-relaxed text-neutral-600 md:text-base">
-        {item.description}
-      </p>
+      <ProductDescription text={item.description} className="mt-4 line-clamp-3 text-sm leading-relaxed text-neutral-600 md:text-base" />
 
       {item.productType === 'clothing' && <div className="mt-7" role="group" aria-label={`Größe für ${item.title}`}>
         <p className="text-sm uppercase tracking-wide">
@@ -109,7 +108,7 @@ function ProductInfo({ item }: { item: Post }) {
           </span>
         </summary>
         <div className="pb-5 text-sm leading-relaxed text-neutral-600">
-          <p className="whitespace-pre-wrap">{item.description}</p>
+          <ProductDescription text={item.description} />
         </div>
       </details>
 

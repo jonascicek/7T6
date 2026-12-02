@@ -52,21 +52,20 @@ Ein Fashion-Blog mit einem Artikel pro Beitrag, Bildergalerie, Admin-Panel und e
 ## 🛠 Technologie-Stack
 
 ### Frontend
-- **React 18.3.1** + **TypeScript 5.7.3**
-- **Vite 6.0.7** (Build Tool)
-- **Tailwind CSS 3.4.17** (Styling)
-- **React Router 7.1.3** (Navigation)
+- **React 19** + **TypeScript 7**
+- **Vite 8** (Build Tool)
+- **Tailwind CSS 4** (Styling)
 - **Axios** (HTTP Client)
 
 ### Backend
-- **Node.js** + **TypeScript 6.0.3**
-- **Express 5.2.1** (REST API)
-- **Prisma 6.3.0** (ORM)
+- **Node.js 24 LTS** + **TypeScript 7**
+- **Express 5** (REST API)
+- **Prisma 7** mit SQLite-Adapter (ORM)
 - **SQLite** (Dev-DB)
 - **Multer** (File Upload, 40 files max)
 - **bcryptjs** (Passwort-Hashing)
 - **jsonwebtoken** (JWT Auth)
-- **ts-node-dev** (Hot Reload)
+- **tsx** (Hot Reload)
 
 ### Database
 - **SQLite** (Development)
@@ -542,7 +541,7 @@ ADMIN_EMAIL=admin@7t6.de
 ADMIN_PASSWORD_HASH=<bcrypt_hash>
 JWT_SECRET=<long_random_string_min_32_chars>
 
-# Datenbankpath (optional, default: ./dev.db)
+# Datenbankpfad (erforderlich, relativ zu backend/prisma)
 DATABASE_URL="file:./dev.db"
 
 # File Upload
@@ -555,6 +554,7 @@ cd backend
 
 # Migrations anwenden
 npx prisma migrate deploy
+npx prisma generate
 
 # Oder: Fresh Start (löscht Daten!)
 npx prisma migrate reset --force
@@ -609,6 +609,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 3. Bilder auswählen und in die gewünschte Reihenfolge bringen.
 4. Veröffentlichen; jeder weitere Artikel erhält einen eigenen Beitrag.
 5. Unter „Bestehende Artikel“ lassen sich Titel, Beschreibung, Artikeltyp, Bilder und eBay-Link bearbeiten. Neu hochgeladene Bilder werden sofort hinzugefügt; markierte Bilder werden beim Speichern entfernt.
+6. Im Beschreibungsfeld Text markieren und „Fett“ wählen oder Zeilen markieren und „Aufzählung“ wählen. Die Vorschau zeigt die Formatierung; unter „Details“ erscheint die vollständige Beschreibung.
 
 ### Workflow 2: Einzelne Artikel-Images hochladen
 1. Admin Form: Bilder für den Artikel auswählen
@@ -627,7 +628,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 ## 📌 Wichtige Hinweise
 
-1. **Prisma Version:** 6.3.0 gepinnt (neuere Versionen verursachen Runtime-Probleme im aktuellen Environment)
+1. **Prisma und Docker:** Prisma 7 benötigt `prisma.config.ts` und den SQLite-Adapter. Das bestehende Docker-Volume überdeckt `/app/prisma` inklusive Schema und Migrationen: Vor einem Update Schema und Migrationen nach einer Datenbanksicherung in das Volume kopieren. `DATABASE_URL=file:./prisma/prod.db` verweist weiterhin auf `/app/prisma/prisma/prod.db`. Die SQLite-Zeitstempel bleiben mit Prisma 6 kompatibel.
 
 2. **Local File Storage:** Uploads landen in `backend/uploads/`. Für Production: zu Azure Blob Storage oder AWS S3 migrieren
 
@@ -635,7 +636,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 4. **Image Performance:** Bei großen/vielen Bildern: Sharp-Integration für Komprimierung empfohlen (Out of Scope für jetzt)
 
-5. **TypeScript:** Frontend mit Vite + ts-loader, Backend mit ts-node-dev. Beide bauen/checken sauber
+5. **TypeScript:** Frontend mit Vite, Backend mit tsx für den Entwicklungsstart.
 
 ---
 

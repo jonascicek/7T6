@@ -6,6 +6,8 @@ import { logger } from './logger'
 import path from 'path'
 import fs from 'fs'
 import { Prisma, PrismaClient } from '@prisma/client'
+import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3'
+import { resolveDatabaseUrl } from './database-url'
 import helmet from 'helmet'
 import rateLimit from 'express-rate-limit'
 import multer from 'multer'
@@ -38,7 +40,12 @@ const validateEnvironment = () => {
 validateEnvironment()
 
 const app = express()
-const prisma = new PrismaClient()
+if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required')
+const adapter = new PrismaBetterSqlite3(
+  { url: resolveDatabaseUrl(process.env.DATABASE_URL) },
+  { timestampFormat: 'unixepoch-ms' },
+)
+const prisma = new PrismaClient({ adapter })
 const port = Number(process.env.PORT || 4000)
 const jwtSecret = process.env.JWT_SECRET || ''
 const jwtExpiresIn = process.env.JWT_EXPIRES_IN || '2h'

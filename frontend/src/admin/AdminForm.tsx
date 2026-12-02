@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import axios from 'axios'
 import api from '../lib/api'
+import DescriptionEditor from './DescriptionEditor'
 
 type StatusState = {
   type: 'idle' | 'success' | 'error' | 'info'
@@ -106,11 +107,7 @@ export default function AdminForm() {
         <label htmlFor="product-title" className="block text-sm font-medium text-neutral-900 mb-2">Artikeltitel</label>
         <input id="product-title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={140} placeholder="z. B. Grau Hoodie" className={fieldClass} autoFocus />
       </div>
-      <div>
-        <label htmlFor="product-description" className="block text-sm font-medium text-neutral-900 mb-2">Artikelbeschreibung</label>
-        <textarea id="product-description" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={4000} rows={6} placeholder="Beschreibe deinen Artikel..." className={`${fieldClass} resize-y`} aria-describedby="description-help" />
-        <p id="description-help" className="mt-2 text-xs leading-relaxed text-neutral-500">Eine Vorschau erscheint auf der Artikelseite; unter „Details“ steht der vollständige Text.</p>
-      </div>
+      <DescriptionEditor id="product-description" value={description} onChange={setDescription} />
       <div>
         <label htmlFor="product-type" className="block text-sm font-medium text-neutral-900 mb-2">Artikeltyp</label>
         <select id="product-type" value={productType} onChange={(event) => setProductType(event.target.value)} required className={fieldClass}>
