@@ -38,7 +38,7 @@ export default function HomePage() {
   }, [])
 
   const visiblePosts = isBlogArchive ? posts : posts.slice(0, 8)
-  const gridClass = `grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 gap-y-8 md:gap-x-5 md:gap-y-12 ${isBlogArchive ? 'mx-auto max-w-[1000px]' : ''}`
+  const gridClass = 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 gap-y-8 md:gap-x-5 md:gap-y-12 mx-auto max-w-[1000px]'
 
   return (
     <PageLayout withFooter containerClassName="bg-white text-black">

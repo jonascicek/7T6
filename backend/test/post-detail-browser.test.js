@@ -10,7 +10,7 @@ test('product details show a single title and description with its gallery and e
   const description = 'Ein ausführlicher Text über diesen Hoodie und seine Eigenschaften. '.repeat(20)
   const frontend = spawn('npm', [
     '--prefix', path.resolve(__dirname, '..', '..', 'frontend'),
-    'run', 'dev', '--', '--host', '127.0.0.1', '--port', '4174',
+    'run', 'dev', '--', '--host', '127.0.0.1', '--port', '4174', '--bypass-lock',
   ], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, BROWSER: 'none', VITE_ADMIN_ROUTE_SEGMENT: 'test-admin' } })
   let output = ''
   frontend.stdout.on('data', (chunk) => { output += chunk.toString() })
@@ -57,6 +57,9 @@ test('product details show a single title and description with its gallery and e
 
   await page.goto(`${frontendUrl}/post/1`)
   await page.getByRole('heading', { name: 'Hoodie', level: 1 }).waitFor()
+  const icon = await page.locator('link[rel="icon"]').getAttribute('href')
+  assert.equal(icon, '/favicon.png')
+  assert.equal((await page.request.get(`${frontendUrl}${icon}`)).status(), 200)
   const firstItem = page.locator('article')
   assert.equal(await firstItem.getByRole('heading').count(), 1)
   assert.equal(await firstItem.getByRole('link', { name: /Go to eBay/ }).getAttribute('href'), 'https://www.ebay.de/itm/123')
@@ -126,16 +129,29 @@ test('product details show a single title and description with its gallery and e
   const existingPost = { id: 1, title: 'Hoodie', description: 'Beschreibung', productType: null, ebayUrl: null, images: [], createdAt: '2026-01-01T00:00:00Z' }
   const archive = Array.from({ length: 9 }, (_, index) => ({ ...existingPost, id: index + 1, title: `Artikel ${index + 1}` }))
   await page.route('**/api/posts', (route) => route.fulfill({ json: { ok: true, posts: archive } }))
-  await page.setViewportSize({ width: 1600, height: 900 })
-  await page.goto(frontendUrl)
-  await page.getByRole('link', { name: 'Beitrag ansehen: Artikel 1' }).waitFor()
-  assert.equal(await page.getByRole('link', { name: /Beitrag ansehen:/ }).count(), 8)
-  assert.equal(await page.getByRole('link', { name: 'ALLE BEITRÄGE' }).count(), 1)
-  await page.goto(`${frontendUrl}/blog`)
-  await page.getByRole('link', { name: 'Beitrag ansehen: Artikel 9' }).waitFor()
-  assert.equal(await page.getByRole('link', { name: /Beitrag ansehen:/ }).count(), 9)
-  const gridWidth = await page.getByRole('link', { name: 'Beitrag ansehen: Artikel 1' }).evaluate((element) => element.parentElement.getBoundingClientRect().width)
-  assert.ok(gridWidth <= 1000)
+  for (const width of [375, 768, 1600]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(frontendUrl)
+    const newCard = page.getByRole('link', { name: 'Beitrag ansehen: Artikel 1' })
+    await newCard.waitFor()
+    assert.equal(await page.getByRole('link', { name: /Beitrag ansehen:/ }).count(), 8)
+    assert.equal(await page.getByRole('link', { name: 'ALLE BEITRÄGE' }).count(), 1)
+    const newSize = await newCard.locator('div').first().evaluate((element) => {
+      const { width, height } = element.getBoundingClientRect()
+      return { width, height }
+    })
+    await page.goto(`${frontendUrl}/blog`)
+    await page.getByRole('link', { name: 'Beitrag ansehen: Artikel 9' }).waitFor()
+    assert.equal(await page.getByRole('link', { name: /Beitrag ansehen:/ }).count(), 9)
+    const blogCard = page.getByRole('link', { name: 'Beitrag ansehen: Artikel 1' })
+    const blogSize = await blogCard.locator('div').first().evaluate((element) => {
+      const { width, height } = element.getBoundingClientRect()
+      return { width, height }
+    })
+    assert.deepEqual(newSize, blogSize)
+    const gridWidth = await blogCard.evaluate((element) => element.parentElement.getBoundingClientRect().width)
+    assert.ok(gridWidth <= 1000)
+  }
 
   await page.route('**/api/admin/me', (route) => route.fulfill({ json: { ok: true } }))
   await page.route('**/api/posts', (route) => route.fulfill({ json: { ok: true, posts: [existingPost] } }))
