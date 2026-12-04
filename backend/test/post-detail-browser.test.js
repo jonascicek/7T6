@@ -45,10 +45,10 @@ test('product details show a single title and description with its gallery and e
     const post = id === '4'
       ? { id: 4, title: 'Formatierter Artikel', description: '**Passform:** Slim-Fit\n\n- Baumwolle\n- Pflegeleicht\n- Warm\n- Weich\n\n<script>alert(1)</script>', productType: 'clothing', images: [], ebayUrl: null }
       : id === '2' || id === '3'
-      ? { id: Number(id), title: 'Alter Beitrag', description: 'Beschreibung', images: [], ebayUrl: null, productType: id === '2' ? 'watch' : null }
+      ? { id: Number(id), title: 'Alter Beitrag', description: 'Beschreibung', images: [], ebayUrl: id === '3' ? 'https://www.ebay.de/itm/123' : null, priceCents: null, productType: id === '2' ? 'watch' : null }
       : {
           id: 1, title: 'Hoodie', description, productType: 'clothing',
-          ebayUrl: 'https://www.ebay.de/itm/123', images: [
+          ebayUrl: 'https://www.ebay.de/itm/123', priceCents: 4999, images: [
             { id: 1, url: '/front.png' }, { id: 2, url: '/back.png' },
           ],
         }
@@ -63,6 +63,8 @@ test('product details show a single title and description with its gallery and e
   const firstItem = page.locator('article')
   assert.equal(await firstItem.getByRole('heading').count(), 1)
   assert.equal(await firstItem.getByRole('link', { name: /Go to eBay/ }).getAttribute('href'), 'https://www.ebay.de/itm/123')
+  const ebayButton = firstItem.getByRole('link', { name: /Go to eBay/ })
+  assert.match(await ebayButton.innerText(), /49,99\s*€/)
 
   const preview = firstItem.locator('.line-clamp-3')
   for (const width of [375, 768, 1024, 1600]) {
@@ -76,6 +78,12 @@ test('product details show a single title and description with its gallery and e
       assert.ok(info.x >= gallery.x + gallery.width)
     }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true)
+    const buttonBox = await ebayButton.boundingBox()
+    const labelBox = await ebayButton.locator('span').nth(0).boundingBox()
+    const priceBox = await ebayButton.locator('span').nth(1).boundingBox()
+    assert.ok(buttonBox && labelBox && priceBox)
+    assert.ok(labelBox.x < priceBox.x && Math.abs((labelBox.y + labelBox.height / 2) - (priceBox.y + priceBox.height / 2)) < 1)
+    assert.ok(Math.abs((labelBox.x - buttonBox.x) - (buttonBox.x + buttonBox.width - priceBox.x - priceBox.width)) < 1)
   }
   for (const width of [375, 1200]) {
     await page.setViewportSize({ width, height: 812 })
@@ -125,6 +133,7 @@ test('product details show a single title and description with its gallery and e
   await page.goto(`${frontendUrl}/post/3`)
   await page.getByRole('heading', { name: 'Alter Beitrag', level: 1 }).waitFor()
   assert.equal(await page.getByRole('group', { name: /Größe für/ }).count(), 0)
+  assert.equal(await page.getByRole('link', { name: /Go to eBay/ }).locator('span').count(), 2)
   await page.goto(`${frontendUrl}/post/4`)
   await page.getByRole('heading', { name: 'Formatierter Artikel', level: 1 }).waitFor()
   const formattedPreview = await page.locator('article .line-clamp-3').evaluate((element) => {
@@ -138,7 +147,7 @@ test('product details show a single title and description with its gallery and e
   assert.deepEqual(await page.locator('details li').allTextContents(), ['Baumwolle', 'Pflegeleicht', 'Warm', 'Weich'])
   assert.equal(await page.locator('details script').count(), 0)
 
-  const existingPost = { id: 1, title: 'Hoodie', description: 'Beschreibung', productType: null, ebayUrl: null, images: [], createdAt: '2026-01-01T00:00:00Z' }
+  const existingPost = { id: 1, title: 'Hoodie', description: 'Beschreibung', productType: null, ebayUrl: null, priceCents: 1250, images: [], createdAt: '2026-01-01T00:00:00Z' }
   const archive = Array.from({ length: 9 }, (_, index) => ({ ...existingPost, id: index + 1, title: `Artikel ${index + 1}` }))
   await page.route('**/api/posts', (route) => route.fulfill({ json: { ok: true, posts: archive } }))
   for (const width of [375, 768, 1600]) {
@@ -194,17 +203,23 @@ test('product details show a single title and description with its gallery and e
   await page.getByLabel('Artikeltitel').first().waitFor()
   assert.equal(await page.getByText('Kollektionstitel').count(), 0)
   assert.deepEqual(await page.locator('form').first().locator('input, textarea').evaluateAll((fields) => fields.map((field) => field.id)), [
-    'product-title', 'product-description', 'product-images', 'product-ebay',
+    'product-title', 'product-description', 'product-images', 'product-price', 'product-ebay',
   ])
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true)
 
   await page.getByRole('button', { name: 'Bearbeiten' }).click()
+  assert.equal(await page.getByLabel('Preis in Euro (optional)').last().inputValue(), '12,50')
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true)
   const editDescription = page.getByLabel('Artikelbeschreibung').last()
   await editDescription.fill('Aktualisierte Beschreibung')
   await editDescription.evaluate((element) => { element.focus(); element.setSelectionRange(0, 13) })
   await page.getByRole('group', { name: 'Beschreibung formatieren' }).last().getByRole('button', { name: 'Fett' }).click()
   await page.getByLabel('Artikeltyp').last().selectOption('clothing')
+  await page.getByLabel('Preis in Euro (optional)').last().fill('69,999')
+  await page.getByRole('button', { name: 'Speichern' }).click()
+  await page.getByText('Fehler: Bitte einen gültigen Preis in Euro mit höchstens zwei Nachkommastellen eingeben.').waitFor()
+  assert.equal(updated, undefined)
+  await page.getByLabel('Preis in Euro (optional)').last().fill('69,95')
 
   const extraImages = page.getByLabel('Weitere Bilder')
   await extraImages.evaluate((input) => {
@@ -237,6 +252,7 @@ test('product details show a single title and description with its gallery and e
   assert.equal(updated.title, 'Hoodie')
   assert.equal(updated.description, '**Aktualisierte** Beschreibung')
   assert.equal(updated.productType, 'clothing')
+  assert.equal(updated.priceCents, 6995)
   assert.equal('items' in updated, false)
 
   await page.getByLabel('Artikeltitel').first().fill('Neuer Hoodie')
@@ -256,6 +272,7 @@ test('product details show a single title and description with its gallery and e
   assert.equal(await page.locator('form').first().locator('strong').textContent(), 'Passform:')
   assert.equal(await page.locator('form').first().locator('li').count(), 2)
   await page.getByLabel('Artikeltyp').first().selectOption('watch')
+  await page.getByLabel('Preis in Euro (optional)').first().fill('29,90')
   await page.getByLabel('eBay-Link (optional)').first().fill('https://www.ebay.de/itm/123')
   await page.getByLabel('Bilder', { exact: true }).setInputFiles({
     name: 'test.png', mimeType: 'image/png', buffer: Buffer.from('image'),
@@ -267,6 +284,7 @@ test('product details show a single title and description with its gallery and e
   assert.equal(created.title, 'Neuer Hoodie')
   assert.equal(created.description, formattedDescription)
   assert.equal(created.productType, 'watch')
+  assert.equal(created.priceCents, 2990)
   assert.equal(created.ebayUrl, 'https://www.ebay.de/itm/123')
   assert.equal(created.uploadedFiles.length, 1)
   assert.equal('articles' in created, false)

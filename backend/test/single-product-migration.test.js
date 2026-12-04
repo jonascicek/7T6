@@ -23,14 +23,15 @@ test('migration splits collections into products and preserves standalone posts 
       (10, '/uploads/hoodie.jpg'), (11, '/uploads/shirt.jpg');
     ${readMigration('20261130160000_single_product_posts')}
     ${readMigration('20261202110000_add_product_type')}
-    SELECT Post.id, Post.title, Post.description, Post.ebayUrl, Post.productType,
+    ${readMigration('20261204100000_add_price')}
+    SELECT Post.id, Post.title, Post.description, Post.ebayUrl, Post.productType, Post.priceCents,
       (SELECT group_concat(Image.url) FROM Image WHERE Image.postId = Post.id) AS images
     FROM Post ORDER BY Post.id;
   `
   const rows = JSON.parse(execFileSync('sqlite3', ['-json', ':memory:'], { input: sql, encoding: 'utf8' }))
   assert.deepEqual(rows, [
-    { id: 1, title: 'Hoodie', description: 'Hoodie description', ebayUrl: 'https://www.ebay.de/itm/1', productType: null, images: '/uploads/hoodie.jpg' },
-    { id: 2, title: 'Legacy', description: 'Legacy description', ebayUrl: null, productType: null, images: '/uploads/legacy.jpg' },
-    { id: 3, title: 'Shirt', description: 'Shirt description', ebayUrl: 'https://www.ebay.de/itm/2', productType: null, images: '/uploads/shirt.jpg' },
+    { id: 1, title: 'Hoodie', description: 'Hoodie description', ebayUrl: 'https://www.ebay.de/itm/1', productType: null, priceCents: null, images: '/uploads/hoodie.jpg' },
+    { id: 2, title: 'Legacy', description: 'Legacy description', ebayUrl: null, productType: null, priceCents: null, images: '/uploads/legacy.jpg' },
+    { id: 3, title: 'Shirt', description: 'Shirt description', ebayUrl: 'https://www.ebay.de/itm/2', productType: null, priceCents: null, images: '/uploads/shirt.jpg' },
   ])
 })

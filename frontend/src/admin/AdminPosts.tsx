@@ -4,6 +4,7 @@ import api from '../lib/api'
 import DescriptionEditor from './DescriptionEditor'
 import ProductDescription from '../components/ProductDescription'
 import { MAX_IMAGE_SIZE, uploadFileInChunks } from './uploadFileInChunks'
+import { parsePrice, priceForInput } from './price'
 
 interface Image {
   id: number
@@ -16,6 +17,7 @@ interface Post {
   description: string
   productType: 'clothing' | 'watch' | null
   ebayUrl: string | null
+  priceCents: number | null
   images: Image[]
   createdAt: string
 }
@@ -28,6 +30,7 @@ export default function AdminPosts() {
   const [posts, setPosts] = useState<Post[]>([])
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState<Post | null>(null)
+  const [price, setPrice] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [pendingDeletes, setPendingDeletes] = useState<number[]>([])
   const [busy, setBusy] = useState(false)
@@ -96,6 +99,11 @@ export default function AdminPosts() {
       setStatus('Fehler: Bilder zuerst hochladen oder die Warteliste leeren.')
       return
     }
+    const priceCents = parsePrice(price)
+    if (priceCents === undefined) {
+      setStatus('Fehler: Bitte einen gültigen Preis in Euro mit höchstens zwei Nachkommastellen eingeben.')
+      return
+    }
     setBusy(true)
     try {
       const response = await api.put(`/api/posts/${editing.id}`, {
@@ -103,6 +111,7 @@ export default function AdminPosts() {
         description: editing.description,
         productType: editing.productType,
         ebayUrl: editing.ebayUrl || '',
+        priceCents,
       })
       updatePost(response.data.post)
       for (const imageId of pendingDeletes) {
@@ -206,6 +215,9 @@ export default function AdminPosts() {
                       <button type="button" disabled={busy} onClick={() => void uploadImages()} className="rounded-xl border border-neutral-200 px-4 py-2 text-sm hover:border-black disabled:opacity-50">Bilder hochladen</button>
                     </div>
                   )}
+                  <label className="block text-sm font-medium text-neutral-900">Preis in Euro (optional)
+                    <input type="text" inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value)} placeholder="z. B. 49,99" className={`${fieldClass} mt-2`} />
+                  </label>
                   <label className="block text-sm font-medium text-neutral-900">eBay-Link (optional)
                     <input type="url" value={editing.ebayUrl || ''} onChange={(event) => setEditing({ ...editing, ebayUrl: event.target.value })} placeholder="https://www.ebay.de/itm/..." className={`${fieldClass} mt-2`} />
                   </label>
@@ -226,7 +238,7 @@ export default function AdminPosts() {
                     </div>
                   </div>
                   <div className="mt-6 flex gap-3">
-                    <button type="button" disabled={busy} onClick={() => { setEditing(post); setFiles([]); setPendingDeletes([]) }} className="rounded-xl border border-neutral-200 px-5 py-2 text-sm hover:border-black disabled:opacity-50">Bearbeiten</button>
+                    <button type="button" disabled={busy} onClick={() => { setEditing(post); setPrice(priceForInput(post.priceCents)); setFiles([]); setPendingDeletes([]) }} className="rounded-xl border border-neutral-200 px-5 py-2 text-sm hover:border-black disabled:opacity-50">Bearbeiten</button>
                     <button type="button" disabled={busy} onClick={() => void deletePost(post.id)} className="rounded-xl border border-red-200 px-5 py-2 text-sm text-red-700 hover:border-red-700 disabled:opacity-50">Löschen</button>
                   </div>
                 </div>

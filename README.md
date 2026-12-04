@@ -21,7 +21,7 @@ Ein Fashion-Blog mit einem Artikel pro Beitrag, Bildergalerie, Admin-Panel und e
 ### Core Features
 
 1. **Artikelbeiträge**
-   - Ein Beitrag enthält einen Artikeltitel, eine Beschreibung, einen Artikeltyp, Bilder und optional einen eBay-Link.
+   - Ein Beitrag enthält einen Artikeltitel, eine Beschreibung, einen Artikeltyp, Bilder und optional einen Euro-Preis sowie einen eBay-Link.
    - Bestehende Beiträge mit mehreren Artikeln werden durch die Migration in einzelne Beiträge aufgeteilt.
 
 2. **Image Gallery**
@@ -32,7 +32,7 @@ Ein Fashion-Blog mit einem Artikel pro Beitrag, Bildergalerie, Admin-Panel und e
 3. **eBay Integration**
    - Optionales eBay-Link-Feld pro Artikel
    - Validierende URL-Eingabe im Admin-Panel
-   - „Go to eBay“ öffnet das hinterlegte Angebot des Artikels in einem neuen Tab
+   - „Go to eBay“ öffnet das hinterlegte Angebot in einem neuen Tab und zeigt rechts den optionalen Preis
    - Ohne hinterlegte URL wird statt des Buttons ein Hinweis angezeigt
    - Größen werden nur für Kleidung angezeigt, dienen zur Orientierung und werden nicht an eBay übertragen
    - Die Artikelbeschreibung erscheint als Vorschau und vollständig unter „Details“
@@ -46,7 +46,7 @@ Ein Fashion-Blog mit einem Artikel pro Beitrag, Bildergalerie, Admin-Panel und e
    - Secure Login mit bcryptjs + JWT (httpOnly cookies)
    - Artikelbeiträge erstellen, bearbeiten und löschen
    - Batch-Image-Upload (bis 40 Dateien pro Post)
-   - Ein Formular für Titel, Beschreibung, Artikeltyp, Bilder und eBay-Link
+   - Ein Formular für Titel, Beschreibung, Artikeltyp, Bilder, Preis und eBay-Link
 
 ---
 
@@ -469,6 +469,7 @@ Post {
   description: String
   productType: String?      // clothing, watch oder nicht zugeordnet
   ebayUrl: String?           // optional
+  priceCents: Int?           // optionaler Euro-Preis in Cent
   images: Image[]
   createdAt: DateTime
   updatedAt: DateTime
@@ -501,9 +502,9 @@ Image {
 ### Artikel
 - **GET /api/posts** – `{ ok, posts }` mit Bildern.
 - **GET /api/posts/:id** – `{ ok, post }` für einen Artikel.
-- **POST /api/posts** – multipart mit `title`, `description`, `productType` (`clothing` oder `watch`), optional `ebayUrl` und mindestens einem `files`-Bild (Admin).
-- **POST /api/uploads/chunk** und **POST /api/posts/chunked** – Upload in Teilen; letzterer erwartet `title`, `description`, `productType`, optional `ebayUrl` und `uploadedFiles` (Admin; maximal 40 Bilder, je 45 MiB).
-- **PUT /api/posts/:id** – JSON mit `title`, `description`, `ebayUrl` und optional `productType` (Admin). `null` entfernt die Zuordnung.
+- **POST /api/posts** – multipart mit `title`, `description`, `productType` (`clothing` oder `watch`), optional `ebayUrl`, `priceCents` und mindestens einem `files`-Bild (Admin).
+- **POST /api/uploads/chunk** und **POST /api/posts/chunked** – Upload in Teilen; letzterer erwartet `title`, `description`, `productType`, optional `ebayUrl`, `priceCents` und `uploadedFiles` (Admin; maximal 40 Bilder, je 45 MiB).
+- **PUT /api/posts/:id** – JSON mit `title`, `description`, `ebayUrl` und optional `productType` und `priceCents` (Admin). `null` entfernt die jeweilige Zuordnung. `priceCents` ist ein nichtnegativer ganzzahliger Euro-Betrag in Cent; beim Auslassen bleibt der Preis unverändert.
 - **POST /api/posts/:id/images** und **DELETE /api/posts/:id/images/:imageId** – Bilder hinzufügen bzw. entfernen (Admin).
 - **POST /api/posts/:id/images/chunked** – zuvor in Teilen hochgeladene Bilder an einen bestehenden Artikel anhängen (Admin; maximal 20 Bilder, je 45 MiB).
 - **DELETE /api/posts/:id** – Artikel löschen (Admin).
@@ -511,6 +512,8 @@ Image {
 Die Migration `20261130160000_single_product_posts` entfernt die bisherigen Kollektionsfelder: Artikel werden zu einzelnen Beiträgen, der erste behält die bisherige Beitrags-ID. Beiträge ohne Artikel behalten ihren Titel und ihre Beschreibung. Vor einer Migration eine Datenbanksicherung erstellen.
 
 Die Migration `20261202110000_add_product_type` lässt bestehende Artikel zunächst ohne Artikeltyp. Ordne sie im Admin-Bereich als Kleidung oder Uhr zu. Die Größenauswahl wird nur für Kleidung angezeigt.
+
+Die Migration `20261204100000_add_price` lässt bestehende Artikel ohne Preis. Dieser kann im Admin-Bereich eingetragen, geändert oder entfernt werden.
 
 ---
 
@@ -607,10 +610,10 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 ### Workflow 1: Neuen Artikel erstellen
 1. Admin Login
-2. Artikeltitel, Beschreibung, Artikeltyp und optional eBay-Link eingeben.
+2. Artikeltitel, Beschreibung, Artikeltyp und optional Preis und eBay-Link eingeben.
 3. Bilder auswählen und in die gewünschte Reihenfolge bringen.
 4. Veröffentlichen; jeder weitere Artikel erhält einen eigenen Beitrag.
-5. Unter „Bestehende Artikel“ lassen sich Titel, Beschreibung, Artikeltyp, Bilder und eBay-Link bearbeiten. Neu hochgeladene Bilder werden sofort hinzugefügt; markierte Bilder werden beim Speichern entfernt.
+5. Unter „Bestehende Artikel“ lassen sich Titel, Beschreibung, Artikeltyp, Bilder, Preis und eBay-Link bearbeiten. Neu hochgeladene Bilder werden sofort hinzugefügt; markierte Bilder werden beim Speichern entfernt.
 6. Im Beschreibungsfeld Text markieren und „Fett“ wählen oder Zeilen markieren und „Aufzählung“ wählen. Die Vorschau zeigt die Formatierung; unter „Details“ erscheint die vollständige Beschreibung.
 
 ### Workflow 2: Einzelne Artikel-Images hochladen

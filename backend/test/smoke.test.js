@@ -68,6 +68,7 @@ test('smoke flow: admin login, create post with image, retrieve post', async (t)
     form.append('description', 'Created by smoke test\nSecond paragraph')
     form.append('productType', 'clothing')
     form.append('ebayUrl', 'https://www.ebay.de/itm/123')
+    form.append('priceCents', '4999')
     form.append('files', new Blob([fs.readFileSync(imagePath)], { type: 'image/png' }), 'smoke-image.png')
 
     const createResponse = await fetch(`${baseUrl}/api/posts`, {
@@ -92,6 +93,7 @@ test('smoke flow: admin login, create post with image, retrieve post', async (t)
     assert.equal(getBody.post?.description, 'Created by smoke test\nSecond paragraph')
     assert.equal(getBody.post?.ebayUrl, 'https://www.ebay.de/itm/123')
     assert.equal(getBody.post?.productType, 'clothing')
+    assert.equal(getBody.post?.priceCents, 4999)
     assert.equal(getBody.post?.images?.length, 1)
 
     const updateResponse = await fetch(`${baseUrl}/api/posts/${postId}`, {
@@ -104,6 +106,28 @@ test('smoke flow: admin login, create post with image, retrieve post', async (t)
     assert.equal(updated.post.title, 'Smoke Test Updated')
     assert.equal(updated.post.ebayUrl, 'https://www.ebay.de/itm/456')
     assert.equal(updated.post.productType, 'watch')
+    assert.equal(updated.post.priceCents, 4999)
+
+    const updatePayload = { title: 'Smoke Test Updated', description: 'Neue Beschreibung', productType: 'watch' }
+    for (const invalidPrice of [-1, 1.5, '49,99', 1000000000, {}, true]) {
+      const response = await fetch(`${baseUrl}/api/posts/${postId}`, {
+        method: 'PUT',
+        headers: { origin: 'http://localhost:5173', cookie: cookieHeader, 'content-type': 'application/json' },
+        body: JSON.stringify({ ...updatePayload, priceCents: invalidPrice }),
+      })
+      assert.equal(response.status, 400)
+    }
+    for (const priceCents of [0, 12345, null]) {
+      const response = await fetch(`${baseUrl}/api/posts/${postId}`, {
+        method: 'PUT',
+        headers: { origin: 'http://localhost:5173', cookie: cookieHeader, 'content-type': 'application/json' },
+        body: JSON.stringify({ ...updatePayload, priceCents }),
+      })
+      assert.equal(response.status, 200)
+      assert.equal((await response.json()).post.priceCents, priceCents)
+      const persisted = await fetch(`${baseUrl}/api/posts/${postId}`)
+      assert.equal((await persisted.json()).post.priceCents, priceCents)
+    }
 
     const invalidUpdate = await fetch(`${baseUrl}/api/posts/${postId}`, {
       method: 'PUT',
@@ -142,7 +166,7 @@ test('smoke flow: admin login, create post with image, retrieve post', async (t)
       method: 'POST',
       headers: { origin: 'http://localhost:5173', cookie: cookieHeader, 'content-type': 'application/json' },
       body: JSON.stringify({
-        title: 'Smoke Test Chunk', description: 'Artikelbeschreibung', ebayUrl: 'https://www.ebay.de/itm/789', productType: 'watch',
+        title: 'Smoke Test Chunk', description: 'Artikelbeschreibung', ebayUrl: 'https://www.ebay.de/itm/789', productType: 'watch', priceCents: 3990,
         uploadedFiles: [{ filename: uploaded.filename, originalname: 'smoke-chunk.png' }],
       }),
     })
@@ -152,6 +176,7 @@ test('smoke flow: admin login, create post with image, retrieve post', async (t)
     assert.equal(chunkBody.post.title, 'Smoke Test Chunk')
     assert.equal(chunkBody.post.ebayUrl, 'https://www.ebay.de/itm/789')
     assert.equal(chunkBody.post.productType, 'watch')
+    assert.equal(chunkBody.post.priceCents, 3990)
     assert.equal(chunkBody.post.images.length, 1)
 
     const uploadId = `smoke-edit-${Date.now()}`

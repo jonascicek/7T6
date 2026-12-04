@@ -15,6 +15,7 @@ interface Post {
   description: string
   productType: 'clothing' | 'watch' | null
   ebayUrl?: string | null
+  priceCents?: number | null
   images: Image[]
 }
 
@@ -117,9 +118,10 @@ function ProductInfo({ item }: { item: Post }) {
           href={item.ebayUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-2 flex w-full items-center justify-center rounded-xl bg-black px-6 py-4 text-sm font-medium text-white transition-colors hover:bg-neutral-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
+          className="mt-2 flex w-full items-center justify-between gap-4 rounded-xl bg-black px-6 py-4 text-sm font-medium text-white transition-colors hover:bg-neutral-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
         >
-          Go to eBay
+          <span>Go to eBay</span>
+          {item.priceCents != null && <span className="shrink-0">{new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(item.priceCents / 100)}</span>}
           <span className="sr-only"> – {item.title} (öffnet in neuem Tab)</span>
         </a>
       ) : (

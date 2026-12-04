@@ -206,6 +206,16 @@ const validatePostPayload = (rawTitle: unknown, rawDescription: unknown) => {
 const isProductType = (value: unknown): value is 'clothing' | 'watch' =>
   value === 'clothing' || value === 'watch'
 
+const parsePriceCents = (value: unknown): number | null | undefined | 'invalid' => {
+  if (value === undefined) return undefined
+  if (value === null || value === '') return null
+  const cents = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value
+  if (typeof cents !== 'number' || !Number.isInteger(cents) || cents < 0 || cents > 999999999) {
+    return 'invalid'
+  }
+  return cents
+}
+
 const normalizeOptionalHttpUrl = (value: unknown) => {
   const raw = normalizeText(value)
   if (!raw) return null
@@ -509,6 +519,10 @@ app.post('/api/posts/chunked', validateOriginHeader, uploadLimiter, requireAdmin
   try {
     const validated = validatePostPayload(req.body.title, req.body.description)
     const ebayUrl = normalizeOptionalHttpUrl(req.body.ebayUrl)
+    const priceCents = parsePriceCents(req.body.priceCents)
+    if (priceCents === 'invalid') {
+      return res.status(400).json({ ok: false, error: 'Ungueltiger Preis' })
+    }
     if ('error' in validated || !isProductType(req.body.productType) || (normalizeText(req.body.ebayUrl) && !ebayUrl) ||
       typeof req.body.articles !== 'undefined') {
       return res.status(400).json({ ok: false, error: 'Ungueltiger Artikel oder Bilder' })
@@ -525,6 +539,7 @@ app.post('/api/posts/chunked', validateOriginHeader, uploadLimiter, requireAdmin
         description: validated.description,
         productType: req.body.productType,
         ebayUrl,
+        priceCents,
         images: { create: files.filenames.map((filename) => ({ url: `/uploads/${filename}` })) },
       },
       include: postInclude,
@@ -586,6 +601,11 @@ app.post('/api/posts', validateOriginHeader, uploadLimiter, requireAdminAuth, up
 
     const validated = validatePostPayload(req.body.title, req.body.description)
     const ebayUrl = normalizeOptionalHttpUrl(req.body.ebayUrl)
+    const priceCents = parsePriceCents(req.body.priceCents)
+    if (priceCents === 'invalid') {
+      for (const file of files) fs.unlinkSync(file.path)
+      return res.status(400).json({ ok: false, error: 'Ungueltiger Preis' })
+    }
 
     if ('error' in validated || !isProductType(req.body.productType) || (normalizeText(req.body.ebayUrl) && !ebayUrl) || typeof req.body.articles !== 'undefined') {
       // Cleanup all files on validation error
@@ -610,6 +630,7 @@ app.post('/api/posts', validateOriginHeader, uploadLimiter, requireAdminAuth, up
         description: validated.description,
         productType: req.body.productType,
         ebayUrl,
+        priceCents,
         images: {
           create: files.map((f) => ({
             url: '/uploads/' + f.filename,
@@ -783,6 +804,10 @@ app.put('/api/posts/:id', validateOriginHeader, requireAdminAuth, async (req, re
     }
 
     const ebayUrl = normalizeOptionalHttpUrl(req.body.ebayUrl)
+    const priceCents = parsePriceCents(req.body.priceCents)
+    if (priceCents === 'invalid') {
+      return res.status(400).json({ ok: false, error: 'Ungueltiger Preis' })
+    }
     if ((req.body.productType !== undefined && req.body.productType !== null && !isProductType(req.body.productType)) ||
       (normalizeText(req.body.ebayUrl) && !ebayUrl) || typeof req.body.items !== 'undefined') {
       return res.status(400).json({ ok: false, error: 'invalid product payload' })
@@ -790,7 +815,7 @@ app.put('/api/posts/:id', validateOriginHeader, requireAdminAuth, async (req, re
 
     const post = await prisma.post.update({
       where: { id },
-      data: { title: validated.title, description: validated.description, ebayUrl, productType: req.body.productType },
+      data: { title: validated.title, description: validated.description, ebayUrl, productType: req.body.productType, priceCents },
       include: postInclude,
     })
 

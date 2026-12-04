@@ -3,6 +3,7 @@ import axios from 'axios'
 import api from '../lib/api'
 import DescriptionEditor from './DescriptionEditor'
 import { MAX_IMAGE_SIZE, uploadFileInChunks } from './uploadFileInChunks'
+import { parsePrice } from './price'
 
 type StatusState = {
   type: 'idle' | 'success' | 'error' | 'info'
@@ -14,6 +15,7 @@ export default function AdminForm() {
   const [description, setDescription] = useState('')
   const [productType, setProductType] = useState('')
   const [ebayUrl, setEbayUrl] = useState('')
+  const [price, setPrice] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [status, setStatus] = useState<StatusState>({ type: 'idle', message: '' })
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -46,6 +48,11 @@ export default function AdminForm() {
       setStatus({ type: 'error', message: 'Bitte eine gültige eBay-URL mit http:// oder https:// eingeben.' })
       return
     }
+    const priceCents = parsePrice(price)
+    if (priceCents === undefined) {
+      setStatus({ type: 'error', message: 'Bitte einen gültigen Preis in Euro mit höchstens zwei Nachkommastellen eingeben.' })
+      return
+    }
 
     setIsSubmitting(true)
     try {
@@ -60,6 +67,7 @@ export default function AdminForm() {
         description: description.trim(),
         productType,
         ebayUrl: ebayUrl.trim(),
+        priceCents,
         uploadedFiles,
       })
       setStatus({ type: 'success', message: 'Artikel erfolgreich veröffentlicht.' })
@@ -67,6 +75,7 @@ export default function AdminForm() {
       setDescription('')
       setProductType('')
       setEbayUrl('')
+      setPrice('')
       setFiles([])
       window.setTimeout(() => window.location.reload(), 1200)
     } catch (error: unknown) {
@@ -125,6 +134,10 @@ export default function AdminForm() {
             ))}
           </div>
         )}
+      </div>
+      <div>
+        <label htmlFor="product-price" className="block text-sm font-medium text-neutral-900 mb-2">Preis in Euro (optional)</label>
+        <input id="product-price" type="text" inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value)} placeholder="z. B. 49,99" className={fieldClass} />
       </div>
       <div>
         <label htmlFor="product-ebay" className="block text-sm font-medium text-neutral-900 mb-2">eBay-Link (optional)</label>
