@@ -1,6 +1,7 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import HomePage from './pages/HomePage'
+import AboutPage from './pages/AboutPage'
 import PostDetailPage from './pages/PostDetailPage'
 import NotFoundPage from './pages/NotFoundPage'
 import ImpressumPage from './pages/impressum-page'
@@ -17,6 +18,10 @@ function AppRouter() {
 
   if (pathname === '/' || pathname === '/blog') {
     return <HomePage />
+  }
+
+  if (pathname === '/ueber-uns') {
+    return <AboutPage />
   }
 
   if (pathname.startsWith('/post/')) {

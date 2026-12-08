@@ -42,7 +42,7 @@ export default function HomePage() {
 
   return (
     <PageLayout withFooter containerClassName="bg-white text-black">
-      <section className="min-h-[calc(100vh-8rem)] max-w-[1600px] mx-auto px-5 md:px-8 pt-5 pb-16">
+      <section className="min-h-[calc(100vh-11rem)] max-w-[1600px] mx-auto px-5 md:px-8 pt-5 pb-16">
         <h1 className="sr-only">{isBlogArchive ? 'Blog' : 'Neue Beiträge'}</h1>
 
         {error ? (

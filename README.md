@@ -2,6 +2,8 @@
 
 Ein Fashion-Blog mit einem Artikel pro Beitrag, Bildergalerie, Admin-Panel und eBay-Integration. Gebaut mit React und TypeScript, Express, Prisma und SQLite.
 
+Die Navigation zeigt das 7T6-Logo und die Seiten NEW, BLOG und ÜBER UNS.
+
 ## 📋 Inhaltsverzeichnis
 
 - [Features & Architektur](#features--architektur)

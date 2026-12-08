@@ -40,6 +40,32 @@ test('product details show a single title and description with its gallery and e
   t.after(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 375, height: 812 } })
 
+  await page.goto(`${frontendUrl}/ueber-uns`)
+  await page.getByRole('heading', { name: 'Über uns – 7T6', level: 1 }).waitFor()
+  assert.equal(await page.getByText('Defined by Detail.').count(), 1)
+  assert.equal(await page.getByText('7T6 – Made with Intention.').count(), 1)
+  assert.equal(await page.getByRole('link', { name: 'ÜBER UNS' }).getAttribute('aria-current'), 'page')
+  assert.equal(await page.getByRole('link', { name: 'Impressum' }).count(), 1)
+  const logo = page.getByRole('link', { name: '7T6 – zur Startseite' })
+  const logoImage = logo.locator('img')
+  assert.equal(await logoImage.evaluate((image) => image.complete && image.naturalWidth > 0), true)
+  for (const width of [320, 375, 768, 1600]) {
+    await page.setViewportSize({ width, height: 812 })
+    const logoBox = await logo.boundingBox()
+    const navBox = await page.getByRole('navigation', { name: 'Hauptnavigation' }).boundingBox()
+    const headingBox = await page.getByRole('heading', { name: 'Über uns – 7T6', level: 1 }).boundingBox()
+    assert.ok(logoBox && navBox && headingBox)
+    assert.ok(Math.abs(logoBox.x + logoBox.width / 2 - width / 2) < 1)
+    assert.ok(Math.abs(navBox.x + navBox.width / 2 - width / 2) < 1)
+    assert.ok(logoBox.y + logoBox.height <= navBox.y && navBox.y + navBox.height <= headingBox.y)
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true)
+  }
+  await logo.click()
+  assert.equal(new URL(page.url()).pathname, '/')
+  assert.equal(await page.getByRole('link', { name: 'NEW', exact: true }).getAttribute('aria-current'), 'page')
+  await page.getByRole('link', { name: 'ÜBER UNS' }).click()
+  assert.equal(new URL(page.url()).pathname, '/ueber-uns')
+
   await page.route('**/api/posts/*', async (route) => {
     const id = route.request().url().split('/').pop()
     const post = id === '4'
