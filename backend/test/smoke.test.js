@@ -311,6 +311,32 @@ test('smoke flow: admin login, create post with image, retrieve post', async (t)
       assert.equal(response.status, index === 11 ? 413 : 200)
     }
     assert.equal(fs.existsSync(path.join(__dirname, '..', 'uploads', '.chunks', `${oversizedId}.part`)), false)
+
+    const png = await sharp({
+      create: { width: 2400, height: 1200, channels: 4, background: { r: 200, g: 100, b: 50, alpha: 0.5 } },
+    }).png().toBuffer()
+    const pngChunk = new FormData()
+    pngChunk.append('uploadId', `smoke-png-${Date.now()}`)
+    pngChunk.append('filename', 'transparent.png')
+    pngChunk.append('chunkIndex', '0')
+    pngChunk.append('totalChunks', '1')
+    pngChunk.append('chunk', new Blob([png], { type: 'image/png' }), 'transparent.png')
+    const pngUploadResponse = await fetch(`${baseUrl}/api/uploads/chunk`, {
+      method: 'POST', headers: { origin: 'http://localhost:5173', cookie: cookieHeader }, body: pngChunk,
+    })
+    assert.equal(pngUploadResponse.status, 200)
+    const pngUpload = await pngUploadResponse.json()
+    const attachPng = await fetch(`${baseUrl}/api/posts/${postId}/images/chunked`, {
+      method: 'POST',
+      headers: { origin: 'http://localhost:5173', cookie: cookieHeader, 'content-type': 'application/json' },
+      body: JSON.stringify({ uploadedFiles: [{ filename: pngUpload.filename, originalname: 'transparent.png' }] }),
+    })
+    assert.equal(attachPng.status, 200)
+    const storedPng = await sharp(path.join(__dirname, '..', 'uploads', pngUpload.filename)).metadata()
+    assert.equal(storedPng.format, 'png')
+    assert.equal(storedPng.hasAlpha, true)
+    assert.equal(storedPng.width, 2000)
+    assert.equal(storedPng.height, 1000)
   } finally {
     for (const id of [postId, chunkPostId]) {
       if (!id || !cookieHeader) continue
@@ -374,4 +400,26 @@ test('image optimization preserves aspect ratio and limits resolution', async (t
   assert.equal(result.height, 1000)
   assert.equal(metadata.width, 2000)
   assert.equal(metadata.height, 1000)
+})
+
+test('chunk image optimization preserves image formats and transparency', async (t) => {
+  const tempDir = fs.mkdtempSync(path.join(__dirname, 'tmp-image-'))
+  t.after(() => fs.rmSync(tempDir, { recursive: true, force: true }))
+
+  for (const [extension, format] of [['png', 'png'], ['webp', 'webp'], ['avif', 'heif']]) {
+    const filePath = path.join(tempDir, `${extension}.part`)
+    const image = sharp({
+      create: {
+        width: 2400, height: 1200, channels: 4,
+        background: { r: 200, g: 100, b: 50, alpha: 0.5 },
+      },
+    })
+    await image.toFormat(extension).toFile(filePath)
+    await optimizeUploadedImage(filePath, `image.${extension}`)
+    const metadata = await sharp(filePath).metadata()
+    assert.equal(metadata.format, format)
+    assert.equal(metadata.hasAlpha, true)
+    assert.equal(metadata.width, 2000)
+    assert.equal(metadata.height, 1000)
+  }
 })

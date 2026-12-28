@@ -3,6 +3,10 @@ import path from 'path'
 import fs from 'fs'
 import { fileTypeFromFile } from 'file-type'
 import sharp from 'sharp'
+import { randomUUID } from 'crypto'
+
+// Files can be replaced at the same path, so libvips must not cache stale image data.
+sharp.cache(false)
 
 const uploadsDir = path.join(__dirname, '..', 'uploads')
 export const MAX_IMAGE_SIZE = 45 * 1024 * 1024
@@ -68,19 +72,20 @@ export const validateUploadedFile = async (
   }
 }
 
-export const optimizeUploadedImage = async (filePath: string): Promise<{ width: number; height: number; bytesSaved: number }> => {
+export const optimizeUploadedImage = async (filePath: string, originalFilename = filePath): Promise<{ width: number; height: number; bytesSaved: number }> => {
   const originalSize = fs.statSync(filePath).size
-  const ext = path.extname(filePath).toLowerCase()
+  const ext = path.extname(originalFilename).toLowerCase()
   const metadata = await sharp(filePath).metadata()
-  const width = metadata.width || 0
-  const height = metadata.height || 0
+  const { width, height } = metadata
+  if (!width || !height) throw new Error('Bildabmessungen konnten nicht gelesen werden')
+  if ((metadata.pages ?? 1) > 1) throw new Error('Animierte Bilder werden nicht unterstützt')
   const needsResize = width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION
 
   if (!needsResize) {
     return { width, height, bytesSaved: 0 }
   }
 
-  const temporaryPath = `${filePath}.optimizing`
+  const temporaryPath = `${filePath}.${randomUUID()}.optimizing`
   let pipeline = sharp(filePath).rotate().resize({
     width: MAX_IMAGE_DIMENSION,
     height: MAX_IMAGE_DIMENSION,
@@ -89,23 +94,28 @@ export const optimizeUploadedImage = async (filePath: string): Promise<{ width: 
   })
 
   if (ext === '.png') {
-    pipeline = pipeline.png({ compressionLevel: 9, palette: true })
+    pipeline = pipeline.png({ compressionLevel: 9 })
   } else if (ext === '.webp') {
     pipeline = pipeline.webp({ quality: 82 })
   } else if (ext === '.avif') {
     pipeline = pipeline.avif({ quality: 55 })
-  } else {
+  } else if (ext === '.jpg' || ext === '.jpeg') {
     pipeline = pipeline.jpeg({ quality: 82, mozjpeg: true })
+  } else {
+    throw new Error('Nicht unterstütztes Bildformat')
   }
 
-  await pipeline.toFile(temporaryPath)
-  fs.renameSync(temporaryPath, filePath)
-
-  const optimizedMetadata = await sharp(filePath).metadata()
-  return {
-    width: optimizedMetadata.width || width,
-    height: optimizedMetadata.height || height,
-    bytesSaved: Math.max(0, originalSize - fs.statSync(filePath).size),
+  try {
+    const result = await pipeline.toFile(temporaryPath)
+    const optimizedSize = fs.statSync(temporaryPath).size
+    fs.renameSync(temporaryPath, filePath)
+    return {
+      width: result.width,
+      height: result.height,
+      bytesSaved: Math.max(0, originalSize - optimizedSize),
+    }
+  } finally {
+    fs.rmSync(temporaryPath, { force: true })
   }
 }
 

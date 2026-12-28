@@ -453,7 +453,6 @@ const validateChunkedFiles = async (uploadedFiles: unknown, limit: number) => {
     if (!validation.valid) {
       return { error: validation.error || 'Ungueltige Datei' }
     }
-    await optimizeUploadedImage(filepath)
     filenames.push(filename)
   }
   return { filenames }
@@ -505,7 +504,7 @@ app.post('/api/uploads/chunk', validateOriginHeader, chunkUploadLimiter, require
       fs.rmSync(chunkPath, { force: true })
       return res.status(400).json({ ok: false, error: validation.error || 'Ungueltige Datei' })
     }
-    await optimizeUploadedImage(chunkPath)
+    await optimizeUploadedImage(chunkPath, originalFilename)
 
     const filename = getChunkFilename(uploadId, originalFilename)
     fs.renameSync(chunkPath, path.join(__dirname, '..', 'uploads', filename))

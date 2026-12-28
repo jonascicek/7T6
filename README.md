@@ -511,7 +511,7 @@ Image {
 - **POST /api/posts/:id/images/chunked** – zuvor in Teilen hochgeladene Bilder an einen bestehenden Artikel anhängen (Admin; maximal 20 Bilder, je 45 MiB).
 - **DELETE /api/posts/:id** – Artikel löschen (Admin).
 
-Neue Uploads werden serverseitig auf eine maximale lange Bildkante von 2000 Pixel optimiert. Seitenverhältnis und Zuschnitt bleiben erhalten; Bilder unterhalb dieses Limits werden nicht vergrößert. Bestehende Dateien können mit `npm run optimize-images --prefix backend` einmalig optimiert werden. Das Skript legt Originalkopien unter `backend/uploads/.originals` beziehungsweise im Produktions-Volume unter `/app/uploads/.originals` ab.
+Neue Uploads werden serverseitig auf eine maximale lange Bildkante von 2000 Pixel optimiert. Seitenverhältnis und Zuschnitt bleiben erhalten; Bilder unterhalb dieses Limits werden nicht vergrößert. Je nach Format erfolgt eine verlustbehaftete Komprimierung. Bestehende Dateien können nach einem Build mit `npm run optimize-images --prefix backend` einmalig optimiert werden. Das Skript legt Originalkopien unter `backend/uploads/.originals` beziehungsweise im Produktions-Volume unter `/app/uploads/.originals` ab. Bereits vorhandene Sicherungskopien werden nicht überschrieben; betroffene Dateien werden mit einer Fehlermeldung übersprungen und müssen geprüft werden.
 
 Die Migration `20261130160000_single_product_posts` entfernt die bisherigen Kollektionsfelder: Artikel werden zu einzelnen Beiträgen, der erste behält die bisherige Beitrags-ID. Beiträge ohne Artikel behalten ihren Titel und ihre Beschreibung. Vor einer Migration eine Datenbanksicherung erstellen.
 
