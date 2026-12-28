@@ -2,9 +2,11 @@ import multer from 'multer'
 import path from 'path'
 import fs from 'fs'
 import { fileTypeFromFile } from 'file-type'
+import sharp from 'sharp'
 
 const uploadsDir = path.join(__dirname, '..', 'uploads')
 export const MAX_IMAGE_SIZE = 45 * 1024 * 1024
+export const MAX_IMAGE_DIMENSION = 2000
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true })
 
 export const storage = multer.diskStorage({
@@ -63,6 +65,47 @@ export const validateUploadedFile = async (
     return { valid: true }
   } catch (error) {
     return { valid: false, error: 'File validation error' }
+  }
+}
+
+export const optimizeUploadedImage = async (filePath: string): Promise<{ width: number; height: number; bytesSaved: number }> => {
+  const originalSize = fs.statSync(filePath).size
+  const ext = path.extname(filePath).toLowerCase()
+  const metadata = await sharp(filePath).metadata()
+  const width = metadata.width || 0
+  const height = metadata.height || 0
+  const needsResize = width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION
+
+  if (!needsResize) {
+    return { width, height, bytesSaved: 0 }
+  }
+
+  const temporaryPath = `${filePath}.optimizing`
+  let pipeline = sharp(filePath).rotate().resize({
+    width: MAX_IMAGE_DIMENSION,
+    height: MAX_IMAGE_DIMENSION,
+    fit: 'inside',
+    withoutEnlargement: true,
+  })
+
+  if (ext === '.png') {
+    pipeline = pipeline.png({ compressionLevel: 9, palette: true })
+  } else if (ext === '.webp') {
+    pipeline = pipeline.webp({ quality: 82 })
+  } else if (ext === '.avif') {
+    pipeline = pipeline.avif({ quality: 55 })
+  } else {
+    pipeline = pipeline.jpeg({ quality: 82, mozjpeg: true })
+  }
+
+  await pipeline.toFile(temporaryPath)
+  fs.renameSync(temporaryPath, filePath)
+
+  const optimizedMetadata = await sharp(filePath).metadata()
+  return {
+    width: optimizedMetadata.width || width,
+    height: optimizedMetadata.height || height,
+    bytesSaved: Math.max(0, originalSize - fs.statSync(filePath).size),
   }
 }
 

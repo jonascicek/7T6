@@ -7,6 +7,7 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
+    "optimize-images": "npm run build && node dist/scripts/optimize-existing-images.js",
     "test:smoke": "npm run build && node --test test/smoke.test.js",
     "test:browser": "npm run build && node --test test/browser-smoke.test.js"
   },
@@ -23,7 +24,8 @@
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.5.0",
-    "prisma": "^7.10.1"
+    "prisma": "^7.10.1",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.10",
@@ -40,7 +42,8 @@
     "@prisma/engines@7.10.1": true,
     "better-sqlite3@12.11.1": true,
     "prisma@7.10.1": true,
-    "esbuild@0.28.2": true
+    "esbuild@0.28.2": true,
+    "sharp@0.35.6": true
   },
   "overrides": {
     "@prisma/config": {

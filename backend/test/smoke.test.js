@@ -14,6 +14,8 @@ process.env.CORS_ORIGINS = 'http://localhost:5173,http://127.0.0.1:5173'
 
 const { startServer, prisma } = require('../dist/index.js')
 const { uploadMiddleware } = require('../dist/upload.js')
+const { optimizeUploadedImage } = require('../dist/upload.js')
+const sharp = require('sharp')
 
 test('smoke flow: admin login, create post with image, retrieve post', async (t) => {
   const server = startServer(0)
@@ -350,4 +352,26 @@ test('multipart upload accepts 45 MiB and rejects a larger image', async (t) => 
     if (expectedStatus === 200) assert.equal(body.size, size)
     else assert.equal(body.error, 'LIMIT_FILE_SIZE')
   }
+})
+
+test('image optimization preserves aspect ratio and limits resolution', async (t) => {
+  const tempDir = fs.mkdtempSync(path.join(__dirname, 'tmp-image-'))
+  const filePath = path.join(tempDir, 'wide.jpg')
+  t.after(() => fs.rmSync(tempDir, { recursive: true, force: true }))
+
+  await sharp({
+    create: {
+      width: 2400,
+      height: 1200,
+      channels: 3,
+      background: { r: 40, g: 40, b: 40 },
+    },
+  }).jpeg({ quality: 100 }).toFile(filePath)
+
+  const result = await optimizeUploadedImage(filePath)
+  const metadata = await sharp(filePath).metadata()
+  assert.equal(result.width, 2000)
+  assert.equal(result.height, 1000)
+  assert.equal(metadata.width, 2000)
+  assert.equal(metadata.height, 1000)
 })

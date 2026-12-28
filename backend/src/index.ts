@@ -1,7 +1,7 @@
 import express from 'express'
 import cors from 'cors'
 import dotenv from 'dotenv'
-import { MAX_IMAGE_SIZE, uploadMiddleware, validateUploadedFile } from './upload'
+import { MAX_IMAGE_SIZE, uploadMiddleware, validateUploadedFile, optimizeUploadedImage } from './upload'
 import { logger } from './logger'
 import path from 'path'
 import fs from 'fs'
@@ -453,6 +453,7 @@ const validateChunkedFiles = async (uploadedFiles: unknown, limit: number) => {
     if (!validation.valid) {
       return { error: validation.error || 'Ungueltige Datei' }
     }
+    await optimizeUploadedImage(filepath)
     filenames.push(filename)
   }
   return { filenames }
@@ -504,6 +505,7 @@ app.post('/api/uploads/chunk', validateOriginHeader, chunkUploadLimiter, require
       fs.rmSync(chunkPath, { force: true })
       return res.status(400).json({ ok: false, error: validation.error || 'Ungueltige Datei' })
     }
+    await optimizeUploadedImage(chunkPath)
 
     const filename = getChunkFilename(uploadId, originalFilename)
     fs.renameSync(chunkPath, path.join(__dirname, '..', 'uploads', filename))
@@ -592,6 +594,8 @@ app.post('/api/posts', validateOriginHeader, uploadLimiter, requireAdminAuth, up
           // Ignore cleanup errors
         }
         invalidFiles.push(`${file.originalname}: ${validation.error}`)
+      } else {
+        await optimizeUploadedImage(file.path)
       }
     }
 
@@ -703,6 +707,8 @@ app.post('/api/posts/:id/images', validateOriginHeader, uploadLimiter, requireAd
           // Ignore cleanup errors
         }
         invalidFiles.push(`${file.originalname}: ${validation.error}`)
+      } else {
+        await optimizeUploadedImage(file.path)
       }
     }
 
