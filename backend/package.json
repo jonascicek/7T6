@@ -7,7 +7,7 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "optimize-images": "npm run build && node dist/scripts/optimize-existing-images.js",
+    "optimize-images": "node dist/scripts/optimize-existing-images.js",
     "test:smoke": "npm run build && node --test test/smoke.test.js",
     "test:browser": "npm run build && node --test test/browser-smoke.test.js"
   },
