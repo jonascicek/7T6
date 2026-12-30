@@ -4,8 +4,18 @@ Ein Fashion-Blog mit einem Artikel pro Beitrag, Bildergalerie, Admin-Panel und e
 
 Die Navigation zeigt das 7T6-Logo und die Seiten NEW, BLOG und ÜBER UNS.
 
+## Sicherheit und Betrieb
+
+Im Projekt sind unter anderem Admin-Authentifizierung, Origin-Prüfung, Rate Limits und Bildvalidierung implementiert. Diese Maßnahmen sind keine Garantie für einen sicheren Betrieb. Die tatsächliche Serverkonfiguration, Backups, Wiederherstellung und Monitoring müssen separat geprüft werden.
+
+- [Sicherheitsdokumentation](SECURITY_AUDIT_REPORT.md) – implementierte Maßnahmen und Grenzen der bisherigen Bewertung.
+- [Deployment- und Betriebscheckliste](DEPLOYMENT_SECURITY_CHECKLIST_STRATO.md) – Prüfungen für den Server.
+
+Die frühere KI-gestützte Selbsteinschätzung ist kein unabhängiges Audit und die frühere Punktzahl kein Sicherheitsnachweis.
+
 ## 📋 Inhaltsverzeichnis
 
+- [Sicherheit und Betrieb](#sicherheit-und-betrieb)
 - [Features & Architektur](#features--architektur)
 - [Technologie-Stack](#technologie-stack)
 - [Projektstruktur](#projektstruktur)
@@ -45,7 +55,7 @@ Die Navigation zeigt das 7T6-Logo und die Seiten NEW, BLOG und ÜBER UNS.
    - Konsistente Spacing, Footer optionsfähig
 
 5. **Admin-Panel mit JWT Auth**
-   - Secure Login mit bcryptjs + JWT (httpOnly cookies)
+   - Login mit bcryptjs und JWT in HttpOnly-Cookies
    - Artikelbeiträge erstellen, bearbeiten und löschen
    - Batch-Image-Upload (bis 40 Dateien pro Post)
    - Ein Formular für Titel, Beschreibung, Artikeltyp, Bilder, Preis und eBay-Link
@@ -121,7 +131,7 @@ Die Navigation zeigt das 7T6-Logo und die Seiten NEW, BLOG und ÜBER UNS.
 
 ## 📝 Changelog & Detaillierte Änderungen
 
-Die folgenden Phasen dokumentieren frühere Entwicklungsstände; das aktuelle Datenmodell und die API stehen weiter unten.
+Die folgenden Phasen beschreiben historische Entwicklungsstände. Codebeispiele und Versionsangaben können vom aktuellen Projekt abweichen; maßgeblich sind der aktuelle Code, das Datenmodell und die API-Referenz.
 
 ### Phase 1: Header & Visual Polish (Abgeschlossen)
 
@@ -643,7 +653,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 3. **Migration:** Frühere Artikel einer Kollektion werden in getrennte Beiträge überführt; die bisherigen Kollektions-Texte werden dabei entfernt.
 
-4. **Image Performance:** Bei großen/vielen Bildern: Sharp-Integration für Komprimierung empfohlen (Out of Scope für jetzt)
+4. **Image Performance:** Neue Uploads werden mit Sharp bei Bedarf auf maximal 2000 Pixel lange Bildkante optimiert. Bestehende Bilder können nach Sicherung separat optimiert werden; siehe [API-Referenz](#-api-referenz).
 
 5. **TypeScript:** Frontend mit Vite, Backend mit tsx für den Entwicklungsstart.
 
@@ -684,4 +694,4 @@ npx tsc --noEmit
 
 **Version:** 1.0.0 (April 2026)  
 **Letzter Update:** Einzelne Artikelbeiträge mit eBay Integration
-**Status:** 🟢 Production Ready (für Entwicklung, noch kein Cloud Deployment)
+**Betriebsstatus:** Ein Deployment ist vorhanden; sein aktueller Sicherheits- und Betriebszustand muss anhand der [Checkliste](DEPLOYMENT_SECURITY_CHECKLIST_STRATO.md) auf dem Server geprüft werden.
